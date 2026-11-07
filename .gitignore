@@ -1,0 +1,31 @@
+## .NET Core / C# build output
+bin/
+obj/
+publish/
+dist/
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+
+## Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+## Logs and diagnostics
+crash.log
+*.log
+
+## Temporary / debug screenshots
+*.png
+!wwwroot/**
+!Assets/**
+
+## OS and Editor
+.DS_Store
+Thumbs.db
+.vs/
+.idea/
+.vscode/

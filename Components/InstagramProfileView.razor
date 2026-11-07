@@ -1,0 +1,620 @@
+@using NesiaDownloader.Models
+@inject IUrlDetectorService UrlDetector
+@inject IInstagramAuthService InstagramAuth
+@inject IImageCacheService ImageCache
+
+<div class="flex flex-col gap-4 w-full max-w-5xl pb-8">
+    <!-- 1. Header Profil Instagram (Compact & Clean Studio Banner) -->
+    <div class="bg-white border border-line-border rounded-xl p-3.5 sm:p-4 shadow-xs flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5 min-w-0">
+            <!-- Avatar Bulat (64x64px Valid Tailwind) -->
+            <div class="relative w-16 h-16 rounded-full overflow-hidden bg-sand-white border border-line-border shrink-0 flex items-center justify-center shadow-xs">
+                <span class="material-symbols-outlined text-[32px] text-slate-300 absolute z-0 select-none">account_circle</span>
+                @if (!string.IsNullOrWhiteSpace(DisplayAvatar ?? Profile.ProfilePicUrl))
+                {
+                    <img src="@(DisplayAvatar ?? Profile.ProfilePicUrl)"
+                         alt="@Profile.Username"
+                         class="absolute inset-0 w-full h-full object-cover z-10"
+                         loading="eager"
+                         referrerpolicy="no-referrer" />
+                }
+            </div>
+
+            <!-- Detail Info Profil Kompak -->
+            <div class="flex flex-col min-w-0">
+                <!-- Row 1: Username & Badges -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-[17px] sm:text-[18px] font-bold text-text-main tracking-tight truncate">
+                        @(Profile.Username.StartsWith('@') ? Profile.Username : "@" + Profile.Username)
+                    </h2>
+                    @if (Profile.IsPrivate)
+                    {
+                        <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1 shrink-0">
+                            <span class="material-symbols-outlined text-[12px]">lock</span>
+                            Akun Privat
+                        </span>
+                    }
+                </div>
+
+                <!-- Row 2: Display Name / Full Name -->
+                @if (!string.IsNullOrWhiteSpace(Profile.FullName) && !string.Equals(Profile.FullName.Trim(), Profile.Username.Trim().TrimStart('@'), StringComparison.OrdinalIgnoreCase))
+                {
+                    <span class="text-[13px] font-semibold text-text-main mt-0.5">@Profile.FullName</span>
+                }
+
+                <!-- Row 3: Statistik Profil (Bersih dari Dot / Titik Pemisah) -->
+                <div class="flex items-center gap-3.5 text-[12px] text-text-secondary mt-1 flex-wrap">
+                    <span><strong class="font-semibold text-text-main">@FormatNumber(Profile.PostsCount)</strong> postingan</span>
+                    @if (Profile.FollowersCount > 0)
+                    {
+                        <span><strong class="font-semibold text-text-main">@FormatNumber(Profile.FollowersCount)</strong> pengikut</span>
+                    }
+                </div>
+
+                <!-- Row 4: Bio Akun -->
+                @if (!string.IsNullOrWhiteSpace(Profile.Biography))
+                {
+                    <p class="text-[12px] text-text-secondary mt-1.5 line-clamp-2 text-ellipsis leading-relaxed">
+                        @Profile.Biography
+                    </p>
+                }
+            </div>
+        </div>
+
+        @if (!Profile.HasStoriesOrHighlightsAccess)
+        {
+            <div class="shrink-0 hidden sm:flex items-center">
+                <button type="button"
+                        class="h-8 px-3 bg-mist-blue border border-line-border hover:bg-sky-100 text-primary rounded-lg text-[11.5px] font-medium flex items-center gap-1.5 transition-colors"
+                        disabled="@isLoggingIn"
+                        @onclick="HandleLoginViaBrowser"
+                        title="Hubungkan atau verifikasi akun untuk membuka Stories & Highlights">
+                    <span class="material-symbols-outlined text-[15px]">vpn_key</span>
+                    <span>@(InstagramAuth.IsLoggedIn ? "Verifikasi / Ganti Akun" : "Hubungkan Akun")</span>
+                </button>
+            </div>
+        }
+    </div>
+
+    <!-- 2. Toolbar Navigasi Kategori & Seleksi -->
+    <div class="bg-white border border-line-border rounded-xl p-2.5 sm:p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <!-- Segmented Tab Kategori -->
+        <div class="inline-flex p-1 bg-slate-100/80 rounded-lg border border-line-border/70 gap-1 overflow-x-auto max-w-full">
+            <button type="button"
+                    class="h-7.5 px-3 rounded-md text-[12px] font-medium transition-all duration-150 flex items-center gap-1.5 shrink-0 @(ActiveCategory == null ? "bg-white text-primary shadow-xs font-semibold" : "text-text-secondary hover:text-text-main hover:bg-white/50")"
+                    @onclick="() => FilterCategory(null)">
+                <span>Semua</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-full @(ActiveCategory == null ? "bg-primary-soft text-primary font-bold" : "bg-slate-200/70 text-text-secondary")">@Profile.Items.Count</span>
+            </button>
+            <button type="button"
+                    class="h-7.5 px-3 rounded-md text-[12px] font-medium transition-all duration-150 flex items-center gap-1.5 shrink-0 @(ActiveCategory == ProfileMediaCategory.Foto ? "bg-white text-primary shadow-xs font-semibold" : "text-text-secondary hover:text-text-main hover:bg-white/50")"
+                    @onclick="() => FilterCategory(ProfileMediaCategory.Foto)">
+                <span>Foto</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-full @(ActiveCategory == ProfileMediaCategory.Foto ? "bg-primary-soft text-primary font-bold" : "bg-slate-200/70 text-text-secondary")">@CountFoto</span>
+            </button>
+            <button type="button"
+                    class="h-7.5 px-3 rounded-md text-[12px] font-medium transition-all duration-150 flex items-center gap-1.5 shrink-0 @(ActiveCategory == ProfileMediaCategory.Reels ? "bg-white text-primary shadow-xs font-semibold" : "text-text-secondary hover:text-text-main hover:bg-white/50")"
+                    @onclick="() => FilterCategory(ProfileMediaCategory.Reels)">
+                <span>Reels</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-full @(ActiveCategory == ProfileMediaCategory.Reels ? "bg-primary-soft text-primary font-bold" : "bg-slate-200/70 text-text-secondary")">@CountReels</span>
+            </button>
+            <button type="button"
+                    class="h-7.5 px-3 rounded-md text-[12px] font-medium transition-all duration-150 flex items-center gap-1.5 shrink-0 @(ActiveCategory == ProfileMediaCategory.Story ? "bg-white text-primary shadow-xs font-semibold" : "text-text-secondary hover:text-text-main hover:bg-white/50")"
+                    @onclick="() => FilterCategory(ProfileMediaCategory.Story)">
+                <span>Stories</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-full @(ActiveCategory == ProfileMediaCategory.Story ? "bg-primary-soft text-primary font-bold" : "bg-slate-200/70 text-text-secondary")">@CountStory</span>
+            </button>
+            <button type="button"
+                    class="h-7.5 px-3 rounded-md text-[12px] font-medium transition-all duration-150 flex items-center gap-1.5 shrink-0 @(ActiveCategory == ProfileMediaCategory.Highlight ? "bg-white text-primary shadow-xs font-semibold" : "text-text-secondary hover:text-text-main hover:bg-white/50")"
+                    @onclick="() => FilterCategory(ProfileMediaCategory.Highlight)">
+                <span>Highlights</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-full @(ActiveCategory == ProfileMediaCategory.Highlight ? "bg-primary-soft text-primary font-bold" : "bg-slate-200/70 text-text-secondary")">@CountHighlight</span>
+            </button>
+        </div>
+
+        <!-- Kontrol Seleksi Cepat Windows 11 Desktop Style (Pilih Semua & Batal Seperti Gambar 1) -->
+        <div class="flex items-center gap-2 shrink-0">
+            <button type="button"
+                    class="h-8 px-3 rounded-lg border border-line-border bg-white hover:bg-slate-50 text-text-main text-[11.5px] font-medium transition-colors flex items-center gap-1.5 shadow-xs"
+                    @onclick="SelectAllVisible">
+                <span class="material-symbols-outlined text-[15px] text-primary">done_all</span>
+                <span>@(ActiveHighlightAlbum != null ? "Pilih Album Ini" : (ActiveCategory == null ? "Pilih Semua" : "Pilih Kategori Ini"))</span>
+            </button>
+            @if (FilteredSelectedCount > 0)
+            {
+                <button type="button"
+                        class="h-8 px-2.5 rounded-lg border border-line-border bg-white hover:bg-slate-50 text-text-secondary hover:text-text-main text-[11.5px] font-medium transition-colors flex items-center gap-1 shadow-xs"
+                        @onclick="DeselectAll">
+                    <span class="material-symbols-outlined text-[14px]">close</span>
+                    <span>Batal</span>
+                </button>
+            }
+        </div>
+    </div>
+
+    <!-- 2b. Sub-Filter Album Highlights (Jika Kategori Highlight Aktif & Memiliki Album) -->
+    @if (ActiveCategory == ProfileMediaCategory.Highlight && HighlightAlbums.Count > 0)
+    {
+        <div class="bg-white border border-line-border rounded-xl p-2.5 shadow-xs flex items-center gap-2 overflow-x-auto">
+            <span class="text-[12px] font-medium text-text-secondary shrink-0 flex items-center gap-1.5 pl-1">
+                <span class="material-symbols-outlined text-[16px] text-amber-500">collections_bookmark</span>
+                <span>Album:</span>
+            </span>
+            <button type="button"
+                    class="h-7 px-3 rounded-lg text-[11.5px] font-medium transition-all shrink-0 flex items-center gap-1.5 @(ActiveHighlightAlbum == null ? "bg-primary text-white shadow-xs font-semibold" : "bg-slate-100 hover:bg-slate-200/80 text-text-secondary")"
+                    @onclick="() => FilterHighlightAlbum(null)">
+                <span>Semua Album</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded-full @(ActiveHighlightAlbum == null ? "bg-white/20 text-white font-bold" : "bg-slate-200/80 text-text-secondary")">@CountHighlight</span>
+            </button>
+            @foreach (var alb in HighlightAlbums)
+            {
+                <button type="button"
+                        class="h-7 px-3 rounded-lg text-[11.5px] font-medium transition-all shrink-0 flex items-center gap-1.5 @(ActiveHighlightAlbum == alb.Title ? "bg-primary text-white shadow-xs font-semibold" : "bg-slate-100 hover:bg-slate-200/80 text-text-main")"
+                        @onclick="() => FilterHighlightAlbum(alb.Title)">
+                    <span class="truncate max-w-[150px]">@alb.Title</span>
+                    <span class="text-[10px] px-1.5 py-0.2 rounded-full @(ActiveHighlightAlbum == alb.Title ? "bg-white/20 text-white font-bold" : "bg-slate-200/80 text-text-secondary")">@alb.Count</span>
+                </button>
+            }
+        </div>
+    }
+
+    <!-- 3. Grid Media Item -->
+    @if (FilteredItems.Count == 0)
+    {
+        @if ((ActiveCategory == ProfileMediaCategory.Story || ActiveCategory == ProfileMediaCategory.Highlight) && !Profile.HasStoriesOrHighlightsAccess)
+        {
+            <div class="bg-white border border-line-border rounded-xl p-8 text-center flex flex-col items-center justify-center gap-3">
+                <div class="w-12 h-12 rounded-full bg-mist-blue text-primary flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[26px]">@(InstagramAuth.IsLoggedIn ? "account_circle" : "vpn_key")</span>
+                </div>
+                <h3 class="text-[16px] font-semibold text-text-main">
+                    @(InstagramAuth.IsLoggedIn 
+                        ? $"Sesi Akun Memerlukan Verifikasi / Login Ulang untuk {(ActiveCategory == ProfileMediaCategory.Story ? "Stories" : "Highlights")}" 
+                        : $"Akses {(ActiveCategory == ProfileMediaCategory.Story ? "Stories" : "Highlights")} Memerlukan Akun Instagram")
+                </h3>
+                <p class="text-[12px] text-text-secondary max-w-md leading-relaxed">
+                    @(InstagramAuth.IsLoggedIn
+                        ? "Sesi akun Instagram saat ini membutuhkan verifikasi keamanan dari Meta atau sudah kedaluwarsa. Klik tombol di bawah untuk membuka browser mini, selesaikan verifikasi atau klik 'Ganti Akun / Reset' untuk memakai akun lain."
+                        : "Meta membatasi tayangan Story dan Highlights hanya untuk akun yang login. Hubungkan akun Anda sekali saja via browser mini untuk membuka Stories & Highlights dengan aman.")
+                </p>
+
+                <!-- Tombol Aksi Cepat -->
+                <div class="flex flex-wrap items-center justify-center gap-2 mt-2">
+                    <button type="button"
+                            class="h-10 px-5 bg-primary text-white rounded-lg text-[13px] font-semibold hover:bg-primary-hover active:bg-primary-pressed transition-colors flex items-center gap-2 shadow-sm"
+                            disabled="@isLoggingIn"
+                            @onclick="HandleLoginViaBrowser">
+                        <span class="material-symbols-outlined text-[18px]">@(isLoggingIn ? "sync" : "login")</span>
+                        <span>@(isLoggingIn ? "Membuka Browser Mini..." : (InstagramAuth.IsLoggedIn ? "Buka Browser Mini (Verifikasi / Ganti Akun)" : "Hubungkan Akun Instagram"))</span>
+                    </button>
+                    @if (InstagramAuth.IsLoggedIn)
+                    {
+                        <button type="button"
+                                class="h-10 px-4 bg-white border border-line-border text-text-main rounded-lg text-[13px] font-semibold hover:bg-slate-50 transition-colors flex items-center gap-2 shadow-xs"
+                                @onclick="() => OnReloadWithSession.InvokeAsync(InstagramAuth.CurrentSessionId)">
+                            <span class="material-symbols-outlined text-[18px]">refresh</span>
+                            <span>Muat Ulang</span>
+                        </button>
+                    }
+                </div>
+
+                <!-- Input Manual Accordion -->
+                <div class="w-full max-w-md mt-3 pt-3 border-t border-line-border flex flex-col gap-2">
+                    <button type="button"
+                            class="text-[11px] text-text-secondary hover:text-primary flex items-center justify-center gap-1 mx-auto font-medium"
+                            @onclick="ToggleSessionPanel">
+                        <span>Atau masukkan sessionid secara manual</span>
+                        <span class="material-symbols-outlined text-[13px]">@(ShowSessionPanel ? "expand_less" : "expand_more")</span>
+                    </button>
+                    @if (ShowSessionPanel)
+                    {
+                        <div class="flex items-center gap-2 w-full mt-1">
+                            <input type="text"
+                                   class="flex-1 h-9 px-3 bg-white border border-line-border rounded-lg text-[12px] text-text-main outline-none focus:border-primary shadow-xs"
+                                   placeholder="Tempel nilai sessionid..."
+                                   @bind="SessionIdInput" />
+                            <button type="button"
+                                    class="h-9 px-4 bg-primary text-white rounded-lg text-[12px] font-semibold hover:bg-primary-hover active:bg-primary-pressed transition-colors shrink-0 shadow-sm"
+                                    @onclick="ApplySessionId">
+                                Buka Akses
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="bg-white border border-line-border rounded-xl p-8 text-center flex flex-col items-center justify-center gap-2">
+                <span class="material-symbols-outlined text-[36px] text-text-secondary">photo_library</span>
+                <p class="text-[14px] font-semibold text-text-main">
+                    @(ActiveCategory == ProfileMediaCategory.Story 
+                        ? "Tidak ada Story aktif dalam 24 jam terakhir" 
+                        : (ActiveHighlightAlbum != null 
+                            ? $"Tidak ada media di album '{ActiveHighlightAlbum}'" 
+                            : "Tidak ada media untuk kategori ini"))
+                </p>
+                <p class="text-[12px] text-text-secondary">
+                    @(ActiveCategory == ProfileMediaCategory.Story 
+                        ? "Pengguna ini sedang tidak membagikan Story baru atau seluruh Story telah kedaluwarsa." 
+                        : (ActiveHighlightAlbum != null 
+                            ? "Pilih album lain untuk melihat highlight yang tersedia." 
+                            : "Pilih kategori lain untuk melihat media yang tersedia."))
+                </p>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 w-full">
+            @foreach (var item in FilteredItems)
+            {
+                <div class="group relative flex flex-col bg-white rounded-xl border overflow-hidden transition-all duration-200 cursor-pointer shadow-xs select-none @(item.IsSelected ? "border-primary ring-2 ring-primary shadow-sm" : "border-line-border hover:border-slate-300 hover:shadow-md")"
+                     @onclick="() => ToggleItem(item)">
+
+                    <!-- Thumbnail Container (1:1 Aspect Ratio Instagram Style) -->
+                    <div class="relative w-full aspect-square bg-slate-100 flex items-center justify-center overflow-hidden shrink-0">
+                        <!-- Fallback Placeholder di Background -->
+                        <div class="absolute inset-0 flex flex-col items-center justify-center p-3 text-center gap-1.5 bg-slate-50 text-text-secondary z-0">
+                            <span class="material-symbols-outlined text-[36px] text-faded-gray">
+                                @(item.Category == ProfileMediaCategory.Highlight ? "stars" : (item.Category == ProfileMediaCategory.Story ? "history_toggle_off" : (item.IsVideo ? "movie" : "photo")))
+                            </span>
+                            <span class="text-[10px] font-medium text-text-secondary truncate max-w-[120px]">
+                                @item.CategoryName
+                            </span>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(item.ThumbnailUrl))
+                        {
+                            <img src="@item.ThumbnailUrl"
+                                 alt=""
+                                 class="absolute inset-0 w-full h-full object-cover group-hover:scale-103 transition-transform duration-200 z-10"
+                                 loading="lazy"
+                                 referrerpolicy="no-referrer"
+                                 onerror="this.style.opacity='0';" />
+                        }
+
+                        <!-- Checkbox Overlay di Kiri Atas (Modern Badge Check) -->
+                        <div class="absolute top-2.5 left-2.5 z-20 flex items-center justify-center transition-transform duration-150">
+                            <div class="w-6 h-6 rounded-md flex items-center justify-center shadow-xs transition-colors @(item.IsSelected ? "bg-primary text-white" : "bg-white/90 backdrop-blur-md border border-black/10 text-transparent hover:bg-white")">
+                                <span class="material-symbols-outlined text-[16px] @(item.IsSelected ? "opacity-100" : "opacity-0")">check</span>
+                            </div>
+                        </div>
+
+                        <!-- Lencana Kategori di Kanan Atas -->
+                        <div class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-md text-white text-[10px] font-medium flex items-center gap-1 shadow-xs z-20">
+                            @if (item.IsCarousel)
+                            {
+                                <span class="material-symbols-outlined text-[12px] text-amber-300">view_carousel</span>
+                                <span>@(item.CarouselCount > 0 ? $"{item.CarouselCount} Foto" : "Carousel")</span>
+                            }
+                            else if (item.Category == ProfileMediaCategory.Reels)
+                            {
+                                <span class="material-symbols-outlined text-[12px] text-purple-300">movie</span>
+                                <span>Reels</span>
+                            }
+                            else if (item.Category == ProfileMediaCategory.Story)
+                            {
+                                <span class="material-symbols-outlined text-[12px] text-rose-300">history_toggle_off</span>
+                                <span>Story</span>
+                            }
+                            else if (item.Category == ProfileMediaCategory.Highlight)
+                            {
+                                <span class="material-symbols-outlined text-[12px] text-emerald-300">stars</span>
+                                <span class="truncate max-w-[100px]" title="@item.AlbumTitle">@(!string.IsNullOrWhiteSpace(item.AlbumTitle) ? item.AlbumTitle : "Highlight")</span>
+                            }
+                            else
+                            {
+                                <span class="material-symbols-outlined text-[12px] text-sky-300">photo</span>
+                                <span>Foto</span>
+                            }
+                        </div>
+
+                        <!-- Floating Quick Download Button (Muncul Halus saat Hover) -->
+                        <div class="absolute bottom-2.5 right-2.5 z-20 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                            <button type="button"
+                                    class="h-7 w-7 rounded-lg bg-white/95 hover:bg-primary hover:text-white text-text-main shadow-md flex items-center justify-center transition-all duration-150 backdrop-blur-xs border border-black/5"
+                                    title="Unduh media ini saja sekarang"
+                                    @onclick:stopPropagation="true"
+                                    @onclick="() => DownloadSingleItem(item)">
+                                <span class="material-symbols-outlined text-[16px]">download</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Footer Kartu: 100% Lebar untuk Judul Lengkap & Tanggal -->
+                    <div class="p-2.5 bg-white flex flex-col justify-between flex-1 border-t border-line-border/80 gap-1.5">
+                        <span class="text-[12px] font-medium text-text-main line-clamp-2 leading-snug" title="@(!string.IsNullOrWhiteSpace(item.Title) ? item.Title : (!string.IsNullOrWhiteSpace(item.AlbumTitle) ? item.AlbumTitle : item.CategoryName))">
+                            @(!string.IsNullOrWhiteSpace(item.Title) ? item.Title : (!string.IsNullOrWhiteSpace(item.AlbumTitle) ? item.AlbumTitle : item.CategoryName))
+                        </span>
+                        <div class="flex items-center justify-between text-[11px] text-text-secondary pt-0.5">
+                            <span>@(item.CreatedAt.HasValue ? item.CreatedAt.Value.ToString("dd MMM yyyy") : "Terbaru")</span>
+                            @if (item.IsCarousel && item.CarouselCount > 1)
+                            {
+                                <span class="text-[10px] text-primary font-medium">@item.CarouselCount berkas</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <!-- 4. Floating Action Bar untuk Unduh Batch -->
+    @if (SelectedCount > 0)
+    {
+        <div class="sticky bottom-4 z-30 bg-white/95 backdrop-blur-md border border-line-border rounded-xl shadow-lg p-3.5 flex items-center justify-between gap-4 transition-all duration-200">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg bg-primary-soft text-primary flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[20px]">folder_zip</span>
+                </div>
+                <div class="flex flex-col min-w-0">
+                    <span class="text-[13px] font-semibold text-text-main truncate">
+                        @SelectedCount media dipilih (@SelectedFilesCount berkas total)
+                    </span>
+                    <span class="text-[11px] text-text-secondary truncate">
+                        Folder tujuan: <span class="font-medium text-text-main">Instagram\@(Profile.Username.StartsWith('@') ? Profile.Username : "@" + Profile.Username)\</span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button"
+                        class="h-9 px-3 rounded-lg border border-line-border bg-white hover:bg-slate-50 text-text-secondary hover:text-text-main text-[12px] font-medium transition-colors"
+                        @onclick="DeselectAll">
+                    Batal
+                </button>
+                <button type="button"
+                        class="h-9 px-5 bg-primary text-white hover:bg-primary-hover active:bg-primary-pressed rounded-lg text-[13px] font-semibold flex items-center gap-2 shadow-sm transition-all duration-150"
+                        @onclick="TriggerBatchDownload">
+                    <span class="material-symbols-outlined text-[18px]">download</span>
+                    <span>Unduh Sekarang (@SelectedFilesCount Berkas)</span>
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public InstagramProfileMetadata Profile { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<List<ProfileMediaItem>> OnStartDownloadItems { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnReloadWithSession { get; set; }
+
+    [Parameter]
+    public ProfileMediaCategory? InitialCategory { get; set; }
+
+    private ProfileMediaCategory? ActiveCategory = null;
+    private ProfileMediaCategory? _lastInitialCategory;
+    private bool ShowSessionPanel = false;
+    private string SessionIdInput = string.Empty;
+    private string? DisplayAvatar;
+    private string? _lastLoadedAvatarUrl;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(Profile?.ProfilePicUrl))
+        {
+            if (_lastLoadedAvatarUrl != Profile.ProfilePicUrl || string.IsNullOrWhiteSpace(DisplayAvatar))
+            {
+                _lastLoadedAvatarUrl = Profile.ProfilePicUrl;
+
+                // 1. Cek cache lokal terlebih dahulu untuk instant rendering tanpa delay
+                var cachedPath = ImageCache.GetCachedFilePath(Profile.ProfilePicUrl);
+                if (!string.IsNullOrEmpty(cachedPath) && System.IO.File.Exists(cachedPath))
+                {
+                    try
+                    {
+                        var bytes = await System.IO.File.ReadAllBytesAsync(cachedPath);
+                        if (bytes.Length > 0)
+                        {
+                            DisplayAvatar = $"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}";
+                            StateHasChanged();
+                            return;
+                        }
+                    }
+                    catch { }
+                }
+
+                // 2. Unduh dan cache via ImageCacheService dengan headers yang valid
+                try
+                {
+                    DisplayAvatar = await ImageCache.GetBase64DataUrlAsync(Profile.ProfilePicUrl);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[InstagramProfileView] Gagal memuat foto profil: {ex.Message}");
+                }
+                finally
+                {
+                    StateHasChanged();
+                }
+            }
+        }
+        else
+        {
+            DisplayAvatar = null;
+            _lastLoadedAvatarUrl = null;
+        }
+
+        if (_lastProfileUsername != Profile?.Username)
+        {
+            _lastProfileUsername = Profile?.Username;
+            _lastInitialCategory = InitialCategory;
+            ActiveCategory = InitialCategory;
+            if (Profile?.Items != null)
+            {
+                foreach (var it in Profile.Items)
+                {
+                    it.IsSelected = false;
+                }
+            }
+        }
+        else if (InitialCategory.HasValue && _lastInitialCategory != InitialCategory)
+        {
+            _lastInitialCategory = InitialCategory;
+            ActiveCategory = InitialCategory;
+        }
+    }
+
+    private string? _lastProfileUsername;
+
+    private int CountFoto => Profile.Items.Count(i => i.Category == ProfileMediaCategory.Foto);
+    private int CountReels => Profile.Items.Count(i => i.Category == ProfileMediaCategory.Reels);
+    private int CountStory => Profile.Items.Count(i => i.Category == ProfileMediaCategory.Story);
+    private int CountHighlight => Profile.Items.Count(i => i.Category == ProfileMediaCategory.Highlight);
+
+    private int SelectedCount => Profile.Items.Count(i => i.IsSelected);
+    private int SelectedFilesCount => Profile.Items.Where(i => i.IsSelected).Sum(i => i.IsCarousel && i.CarouselUrls.Count > 0 ? i.CarouselUrls.Count : 1);
+    private int FilteredSelectedCount => FilteredItems.Count(i => i.IsSelected);
+
+    private string? ActiveHighlightAlbum = null;
+
+    private List<(string Title, int Count)> HighlightAlbums => Profile.Items
+        .Where(i => i.Category == ProfileMediaCategory.Highlight && !string.IsNullOrWhiteSpace(i.AlbumTitle))
+        .GroupBy(i => i.AlbumTitle!)
+        .Select(g => (Title: g.Key, Count: g.Count()))
+        .ToList();
+
+    private List<ProfileMediaItem> FilteredItems
+    {
+        get
+        {
+            var items = ActiveCategory switch
+            {
+                null => Profile.Items,
+                var cat => Profile.Items.Where(i => i.Category == cat).ToList()
+            };
+
+            if (ActiveCategory == ProfileMediaCategory.Highlight && !string.IsNullOrEmpty(ActiveHighlightAlbum))
+            {
+                items = items.Where(i => string.Equals(i.AlbumTitle, ActiveHighlightAlbum, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
+            return items;
+        }
+    }
+
+    private void ToggleItem(ProfileMediaItem item)
+    {
+        item.IsSelected = !item.IsSelected;
+    }
+
+    private void FilterCategory(ProfileMediaCategory? category)
+    {
+        ActiveCategory = category;
+        ActiveHighlightAlbum = null;
+        // Hanya memfilter tampilan kategori - JANGAN otomatis memilih/mencentang semua file!
+    }
+
+    private void FilterHighlightAlbum(string? albumTitle)
+    {
+        ActiveHighlightAlbum = albumTitle;
+    }
+
+    private void SelectAllVisible()
+    {
+        foreach (var item in FilteredItems)
+        {
+            item.IsSelected = true;
+        }
+    }
+
+    private void SelectAllTotal()
+    {
+        foreach (var item in Profile.Items)
+        {
+            item.IsSelected = true;
+        }
+    }
+
+    private void DeselectAll()
+    {
+        if (ActiveCategory != null)
+        {
+            foreach (var item in FilteredItems)
+            {
+                item.IsSelected = false;
+            }
+        }
+        else
+        {
+            foreach (var item in Profile.Items)
+            {
+                item.IsSelected = false;
+            }
+        }
+    }
+
+    private async Task DownloadSingleItem(ProfileMediaItem item)
+    {
+        await OnStartDownloadItems.InvokeAsync([item]);
+    }
+
+    private async Task TriggerBatchDownload()
+    {
+        var selected = Profile.Items.Where(i => i.IsSelected).ToList();
+        if (selected.Count > 0)
+        {
+            await OnStartDownloadItems.InvokeAsync(selected);
+        }
+    }
+
+    private bool isLoggingIn = false;
+
+    private void ToggleSessionPanel()
+    {
+        ShowSessionPanel = !ShowSessionPanel;
+    }
+
+    private async Task HandleLoginViaBrowser()
+    {
+        isLoggingIn = true;
+        StateHasChanged();
+        try
+        {
+            var sid = await InstagramAuth.LoginAndGetSessionIdAsync();
+            if (!string.IsNullOrWhiteSpace(sid))
+            {
+                await OnReloadWithSession.InvokeAsync(sid);
+            }
+        }
+        finally
+        {
+            isLoggingIn = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleLogout()
+    {
+        await InstagramAuth.ClearSessionAsync();
+        await OnReloadWithSession.InvokeAsync(string.Empty);
+    }
+
+    private async Task ApplySessionId()
+    {
+        if (!string.IsNullOrWhiteSpace(SessionIdInput))
+        {
+            await OnReloadWithSession.InvokeAsync(SessionIdInput.Trim());
+        }
+    }
+
+    private void HandleAvatarError()
+    {
+        Profile.ProfilePicUrl = string.Empty;
+    }
+
+    private static string FormatNumber(int num)
+    {
+        if (num >= 1_000_000)
+            return (num / 1_000_000.0).ToString("0.#") + " jt";
+        if (num >= 10_000)
+            return (num / 1_000.0).ToString("0.#") + " rb";
+        return num.ToString("N0", new System.Globalization.CultureInfo("id-ID"));
+    }
+}

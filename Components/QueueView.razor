@@ -1,0 +1,334 @@
+@inject IDownloadQueueManager QueueManager
+@inject IUrlDetectorService UrlDetector
+@inject IClipboardService ClipboardService
+@inject IWindowManagerService WindowManager
+@implements IDisposable
+
+<div class="flex flex-col gap-5 w-full max-w-5xl pb-8">
+    <!-- Header cluster & Quick Bulk Controls -->
+    <div class="flex items-center justify-between flex-wrap gap-3">
+        <div class="flex flex-col">
+            <div class="flex items-center gap-2.5">
+                <h1 class="text-[20px] font-bold text-text-main tracking-tight">Antrean Unduhan</h1>
+                @if (ActiveCount > 0)
+                {
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary text-white shadow-xs animate-pulse">
+                        @ActiveCount Berjalan
+                    </span>
+                }
+            </div>
+            <p class="text-[12.5px] text-text-secondary mt-0.5">
+                @(ActiveCount > 0 ? $"Sedang memproses {ActiveCount} unduhan aktif dari {Items.Count} total antrean." : "Tidak ada proses unduhan yang sedang berjalan.")
+            </p>
+        </div>
+
+        @if (Items.Count > 0)
+        {
+            <div class="flex items-center gap-2">
+                @if (Items.Any(i => i.Status == DownloadStatus.Downloading))
+                {
+                    <button class="h-9 px-3.5 bg-white border border-line-border text-text-main rounded-lg hover:bg-slate-50 font-medium text-[12px] transition-colors flex items-center gap-1.5 shadow-xs active:scale-[0.98]"
+                            type="button"
+                            @onclick="QueueManager.PauseAll">
+                        <span class="material-symbols-outlined text-[16px]">pause</span>
+                        <span>Jeda Semua</span>
+                    </button>
+                }
+                else if (Items.Any(i => i.Status == DownloadStatus.Paused))
+                {
+                    <button class="h-9 px-3.5 bg-primary text-white rounded-lg hover:bg-primary-hover active:bg-primary-pressed font-medium text-[12px] transition-colors flex items-center gap-1.5 shadow-xs active:scale-[0.98]"
+                            type="button"
+                            @onclick="QueueManager.ResumeAll">
+                        <span class="material-symbols-outlined text-[16px]">play_arrow</span>
+                        <span>Lanjutkan Semua</span>
+                    </button>
+                }
+
+                @if (Items.Any(i => i.Status == DownloadStatus.Failed))
+                {
+                    <button class="h-9 px-3.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-medium text-[12px] transition-colors flex items-center gap-1.5 shadow-xs active:scale-[0.98]"
+                            type="button"
+                            @onclick="QueueManager.RetryFailed">
+                        <span class="material-symbols-outlined text-[16px]">replay</span>
+                        <span>Coba Ulang Gagal</span>
+                    </button>
+                }
+
+                @if (Items.Any(i => i.Status == DownloadStatus.Completed))
+                {
+                    <button class="h-9 px-3.5 bg-white border border-line-border text-text-secondary hover:text-text-main hover:bg-slate-50 rounded-lg font-medium text-[12px] transition-colors flex items-center gap-1.5 shadow-xs active:scale-[0.98]"
+                            type="button"
+                            @onclick="QueueManager.ClearCompleted">
+                        <span class="material-symbols-outlined text-[16px]">clear_all</span>
+                        <span>Bersihkan Selesai</span>
+                    </button>
+                }
+
+                @if (Items.Any(i => i.Status is DownloadStatus.Downloading or DownloadStatus.Waiting or DownloadStatus.Paused))
+                {
+                    <button class="h-9 px-3 text-coral-red hover:bg-red-50 rounded-lg font-medium text-[12px] transition-colors flex items-center gap-1 active:scale-[0.98]"
+                            type="button"
+                            @onclick="QueueManager.CancelAll">
+                        <span class="material-symbols-outlined text-[16px]">cancel</span>
+                        <span>Batalkan Semua</span>
+                    </button>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Items list OR Interactive Launchpad Empty State -->
+    @if (Items.Count == 0)
+    {
+        <div class="flex flex-col items-center justify-center p-8 bg-white border border-line-border rounded-2xl shadow-xs text-center my-4">
+            <!-- Platform Icon -->
+            <div class="w-14 h-14 rounded-2xl bg-primary-soft text-primary border border-primary/20 flex items-center justify-center mb-3.5 shadow-xs">
+                <span class="material-symbols-outlined text-[28px]">downloading</span>
+            </div>
+
+            <!-- Headline -->
+            <h2 class="text-[18px] font-bold text-text-main mb-1 tracking-tight">
+                Belum Ada Unduhan di Antrean
+            </h2>
+            <p class="text-[13px] text-text-secondary max-w-md leading-relaxed mb-6">
+                Tautan media yang sedang diunduh akan ditampilkan di sini.
+            </p>
+
+            <!-- Quick Platform Shortcuts -->
+            <div class="w-full max-w-lg pt-5 border-t border-line-border/70 flex flex-col items-center gap-2.5">
+                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pilih platform untuk mulai</span>
+                <div class="flex flex-wrap justify-center gap-2">
+                    <button type="button"
+                            class="h-8 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 hover:text-primary border border-line-border text-text-main text-[12px] font-medium flex items-center gap-1.5 transition-colors active:scale-[0.98]"
+                            @onclick="() => NavigateTo(PlatformType.Instagram)">
+                        <PlatformIcon Platform="PlatformType.Instagram" Class="w-3.5 h-3.5" />
+                        <span>Instagram</span>
+                    </button>
+
+                    <button type="button"
+                            class="h-8 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 hover:text-primary border border-line-border text-text-main text-[12px] font-medium flex items-center gap-1.5 transition-colors active:scale-[0.98]"
+                            @onclick="() => NavigateTo(PlatformType.TikTok)">
+                        <PlatformIcon Platform="PlatformType.TikTok" Class="w-3.5 h-3.5" />
+                        <span>TikTok</span>
+                    </button>
+
+                    <button type="button"
+                            class="h-8 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 hover:text-primary border border-line-border text-text-main text-[12px] font-medium flex items-center gap-1.5 transition-colors active:scale-[0.98]"
+                            @onclick="() => NavigateTo(PlatformType.X)">
+                        <PlatformIcon Platform="PlatformType.X" Class="w-3.5 h-3.5" />
+                        <span>X (Twitter)</span>
+                    </button>
+
+                    <button type="button"
+                            class="h-8 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 hover:text-primary border border-line-border text-text-main text-[12px] font-medium flex items-center gap-1.5 transition-colors active:scale-[0.98]"
+                            @onclick="() => NavigateTo(PlatformType.YouTube)">
+                        <PlatformIcon Platform="PlatformType.YouTube" Class="w-3.5 h-3.5" />
+                        <span>YouTube</span>
+                    </button>
+
+                    <button type="button"
+                            class="h-8 px-3 rounded-lg bg-slate-50 hover:bg-slate-100 hover:text-primary border border-line-border text-text-main text-[12px] font-medium flex items-center gap-1.5 transition-colors active:scale-[0.98]"
+                            @onclick="() => NavigateTo(PlatformType.YouTubeMusic)">
+                        <PlatformIcon Platform="PlatformType.YouTubeMusic" Class="w-3.5 h-3.5" />
+                        <span>YouTube Music</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- ACTIVE QUEUE CARDS (Rich Progress Cards 10x Design) -->
+        <div class="flex flex-col gap-3">
+            @foreach (var item in Items)
+            {
+                <div class="bg-white border border-line-border rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center gap-4 transition-all duration-150 hover:border-primary/40">
+                    
+                    <!-- Media Thumbnail -->
+                    <div class="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-sand-white shrink-0 overflow-hidden border border-line-border flex items-center justify-center shadow-xs">
+                        <PlatformIcon Platform="item.Platform" Class="w-8 h-8 text-slate-300 absolute inset-0 m-auto pointer-events-none" />
+                        @if (!string.IsNullOrEmpty(item.ThumbnailUrl))
+                        {
+                            <img src="@item.ThumbnailUrl" 
+                                 alt="@item.Title" 
+                                 class="w-full h-full object-cover relative z-10" 
+                                 loading="lazy" 
+                                 referrerpolicy="no-referrer" 
+                                 onerror="this.style.display='none';" />
+                        }
+                    </div>
+
+                    <!-- Details, Progress Bar & Live Network Badges -->
+                    <div class="flex-1 flex flex-col justify-center min-w-0 w-full">
+                        <!-- Title & Status Header -->
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <h3 class="text-[13.5px] font-bold text-text-main truncate max-w-md sm:max-w-lg" title="@item.Title">
+                                @item.Title
+                            </h3>
+                            @if (item.Status == DownloadStatus.Completed && item.IsVerified)
+                            {
+                                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 shadow-xs">
+                                    <span class="material-symbols-outlined text-[13px]">verified</span>
+                                    <span>Terverifikasi</span>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0" 
+                                      style="color: @item.GetStatusColor(); background-color: @GetStatusBgColor(item.Status);">
+                                    @item.GetStatusText()
+                                </span>
+                            }
+                        </div>
+
+                        <!-- Format & Creator Tag -->
+                        <div class="flex items-center gap-2 text-[11.5px] text-text-secondary mb-2 flex-wrap">
+                            <span class="font-medium text-slate-700">@item.FormatDescription</span>
+                            @if (!string.IsNullOrEmpty(item.Author))
+                            {
+                                <span class="text-slate-500">@item.Author</span>
+                            }
+                        </div>
+
+                        <!-- Thick 8px Progress Bar -->
+                        <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-2">
+                            <div class="h-full transition-all duration-300 rounded-full @(item.Status == DownloadStatus.Downloading ? "bg-gradient-to-r from-primary via-sky-500 to-sky-400 progress-smooth-flash" : "")" 
+                                 style="width: @item.ProgressWidthCss; background-color: @(item.Status == DownloadStatus.Downloading ? "" : item.GetStatusColor());">
+                            </div>
+                        </div>
+
+                        <!-- Live Stats Strip (Speed, ETA, Size) -->
+                        <div class="flex items-center justify-between text-[11px] text-text-secondary flex-wrap gap-2">
+                            <div class="flex items-center gap-3">
+                                @if (item.Status == DownloadStatus.Downloading)
+                                {
+                                    <span class="font-bold text-primary font-mono">@($"{item.ProgressPercentage:F0}%")</span>
+                                    <span class="font-semibold text-slate-700 font-mono">
+                                        @(string.IsNullOrWhiteSpace(item.SpeedText) || item.SpeedText.Contains("Menghubungkan") ? "0 KB/dtk" : item.SpeedText)
+                                    </span>
+                                    <span class="flex items-center gap-1 text-slate-500">
+                                        <span class="material-symbols-outlined text-[13px]">schedule</span>
+                                        @item.EtaText
+                                    </span>
+                                }
+                                else if (item.Status == DownloadStatus.Failed)
+                                {
+                                    <span class="text-coral-red font-semibold flex items-center gap-1">
+                                        <span class="material-symbols-outlined text-[13px]">error</span>
+                                        @item.ErrorMessage
+                                    </span>
+                                }
+                                else if (item.Status == DownloadStatus.Completed)
+                                {
+                                    <span class="text-emerald-600 font-semibold flex items-center gap-1">
+                                        <span class="material-symbols-outlined text-[13px]">check_circle</span>
+                                        <span>Selesai &amp; Terverifikasi</span>
+                                        @if (!string.IsNullOrEmpty(item.VerifiedSizeText))
+                                        {
+                                            <span class="text-slate-500 font-normal">(@item.VerifiedSizeText)</span>
+                                        }
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>@item.GetStatusText()</span>
+                                }
+                            </div>
+
+                            <div class="font-mono text-[11px] text-slate-500 font-semibold">
+                                @(item.VerifiedSizeText ?? item.TotalSizeText)
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Action Controls (Pause / Resume / Open / Cancel) -->
+                    <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                        @if (item.Status == DownloadStatus.Downloading)
+                        {
+                            <button class="h-8 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-line-border text-slate-700 font-medium text-[11.5px] flex items-center gap-1 transition-colors shadow-xs active:scale-[0.98]"
+                                    type="button"
+                                    title="Jeda unduhan"
+                                    @onclick="() => QueueManager.Pause(item.Id)">
+                                <span class="material-symbols-outlined text-[16px]">pause</span>
+                                <span>Jeda</span>
+                            </button>
+                        }
+                        else if (item.Status == DownloadStatus.Paused || item.Status == DownloadStatus.Failed)
+                        {
+                            <button class="h-8 px-2.5 rounded-lg bg-primary-soft hover:bg-primary/20 text-primary border border-primary/20 font-medium text-[11.5px] flex items-center gap-1 transition-colors shadow-xs active:scale-[0.98]"
+                                    type="button"
+                                    title="Lanjutkan unduhan"
+                                    @onclick="() => QueueManager.Resume(item.Id)">
+                                <span class="material-symbols-outlined text-[16px]">play_arrow</span>
+                                <span>Lanjut</span>
+                            </button>
+                        }
+                        else if (item.Status == DownloadStatus.Completed && !string.IsNullOrEmpty(item.OutputFilePath))
+                        {
+                            <button class="h-8 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-line-border text-slate-700 font-medium text-[11.5px] flex items-center gap-1 transition-colors shadow-xs active:scale-[0.98]"
+                                    type="button"
+                                    title="Buka lokasi folder berkas"
+                                    @onclick="() => WindowManager.ShowInFolder(item.OutputFilePath)">
+                                <span class="material-symbols-outlined text-[15px]">folder_open</span>
+                                <span>Buka Folder</span>
+                            </button>
+                        }
+
+                        <button class="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-coral-red hover:bg-red-50 transition-colors active:scale-[0.98]"
+                                type="button"
+                                title="@(item.Status == DownloadStatus.Completed ? "Hapus dari antrean" : "Batalkan unduhan")"
+                                @onclick="() => QueueManager.Cancel(item.Id)">
+                            <span class="material-symbols-outlined text-[18px]">close</span>
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public EventCallback<PlatformType> OnNavigateToPlatform { get; set; }
+    [Parameter] public EventCallback<string> OnPasteAndCheck { get; set; }
+
+    private IReadOnlyList<DownloadItem> Items => QueueManager.GetItems();
+    private int ActiveCount => QueueManager.GetActiveCount();
+
+    protected override void OnInitialized()
+    {
+        QueueManager.OnQueueChanged += HandleChange;
+    }
+
+    private void HandleChange()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleQuickPaste()
+    {
+        var text = ClipboardService.GetCurrentClipboardText();
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            await OnPasteAndCheck.InvokeAsync(text.Trim());
+        }
+    }
+
+    private async Task NavigateTo(PlatformType platform)
+    {
+        await OnNavigateToPlatform.InvokeAsync(platform);
+    }
+
+    private string GetStatusBgColor(DownloadStatus status) => status switch
+    {
+        DownloadStatus.Downloading => "#e6f3f8",
+        DownloadStatus.Completed => "#ecfdf5",
+        DownloadStatus.Failed => "#fef2f2",
+        DownloadStatus.Paused => "#fffbeb",
+        _ => "#f8fafc"
+    };
+
+    public void Dispose()
+    {
+        QueueManager.OnQueueChanged -= HandleChange;
+    }
+}

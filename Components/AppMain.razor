@@ -1,0 +1,635 @@
+@inject IUrlDetectorService UrlDetector
+@inject IYtDlpEngine YtDlpEngine
+@inject IDownloadQueueManager QueueManager
+@inject IClipboardService ClipboardService
+@inject IStorageService StorageService
+@inject IWindowManagerService WindowManager
+@inject IImageCacheService ImageCache
+@implements IDisposable
+
+<div class="h-screen w-screen flex flex-col justify-start overflow-hidden bg-white select-none">
+    <!-- 1. Windows Docked Title Bar -->
+    <TopNavBar />
+
+    <!-- 2. App Workspace (Sidebar + Canvas) -->
+    <div class="flex flex-1 w-full overflow-hidden relative">
+        <!-- Left Navigation Rail -->
+        <SideNavBar CurrentPlatform="@CurrentPlatform"
+                    CurrentView="@CurrentView"
+                    OnPlatformChanged="HandlePlatformChanged"
+                    OnViewChanged="HandleViewChanged" />
+
+        <!-- Main Content Canvas -->
+        <main class="flex-1 bg-white flex flex-col p-5 overflow-y-auto">
+            @if (CurrentView == "Platform")
+            {
+                <!-- Link Input Bar Module -->
+                <LinkInputBar Url="@CurrentUrl"
+                              IsLoading="@IsLoadingMetadata"
+                              ErrorMessage="@ErrorMessage"
+                              OnUrlChanged="HandleUrlChanged"
+                              OnCheckRequested="HandleCheckUrl"
+                              OnPlatformDetected="HandlePlatformDetected" />
+
+                <!-- Empty State or Loaded Preview -->
+                @if (CurrentPlatform == PlatformType.Instagram && CurrentProfileMetadata is not null)
+                {
+                    <InstagramProfileView Profile="@CurrentProfileMetadata"
+                                          InitialCategory="@InstagramInitialCategory"
+                                          OnStartDownloadItems="HandleStartDownloadBatch"
+                                          OnReloadWithSession="HandleReloadProfileWithSession" />
+                }
+                else if (CurrentPlatform == PlatformType.TikTok && CurrentTikTokProfileMetadata is not null)
+                {
+                    <TikTokProfileView Profile="@CurrentTikTokProfileMetadata"
+                                       OnStartDownloadItems="HandleStartDownloadBatch"
+                                       OnReloadWithSession="HandleReloadTikTokProfileWithSession" />
+                }
+                else if ((CurrentPlatform == PlatformType.YouTube || CurrentPlatform == PlatformType.YouTubeMusic) && CurrentPlaylistMetadata is not null)
+                {
+                    <YouTubePlaylistView Playlist="@CurrentPlaylistMetadata"
+                                         OnStartDownloadBatch="HandleStartDownloadPlaylistBatch" />
+                }
+                else if (CurrentMetadata is not null && CurrentMetadata.Platform == CurrentPlatform)
+                {
+                    <PlatformPreview Metadata="@CurrentMetadata"
+                                     OnStartDownload="HandleStartDownload" />
+                }
+            }
+            else if (CurrentView == "Queue")
+            {
+                <QueueView OnNavigateToPlatform="HandlePlatformChanged" OnPasteAndCheck="HandleUrlFromEmptyState" />
+            }
+            else if (CurrentView == "History" || CurrentView == "Completed")
+            {
+                <HistoryView OnNavigateToPlatform="HandlePlatformChanged"
+                             OnNavigateToQueue='() => { CurrentView = "Queue"; StateHasChanged(); }' />
+            }
+            else if (CurrentView == "Settings")
+            {
+                <SettingsView />
+            }
+        </main>
+    </div>
+
+    <!-- 3. Clipboard Toast Notification (Auto-hide in 5s with hover pause) -->
+    @if (!string.IsNullOrEmpty(DetectedClipboardUrl) && ShowClipboardToast)
+    {
+        <div class="fixed bottom-6 right-6 z-50 bg-white border border-line-border rounded-xl shadow-lg p-4 max-w-sm flex items-start gap-3 transition-all duration-200"
+             @onmouseenter="PauseClipboardToastTimer"
+             @onmouseleave="ResumeClipboardToastTimer">
+            <div class="w-8 h-8 rounded-full bg-primary-soft text-primary flex items-center justify-center shrink-0 mt-0.5">
+                <span class="material-symbols-outlined text-[18px]">content_paste</span>
+            </div>
+            <div class="flex flex-col flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="text-[13.5px] font-semibold text-text-main">Tautan @UrlDetector.GetPlatformName(DetectedClipboardPlatform) Terdeteksi</span>
+                    <button type="button" 
+                            class="w-5 h-5 rounded flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                            title="Tutup"
+                            @onclick="DismissClipboardToast">
+                        <span class="material-symbols-outlined text-[14px]">close</span>
+                    </button>
+                </div>
+                <span class="text-[12px] text-text-secondary truncate mt-0.5">@DetectedClipboardUrl</span>
+                <div class="flex items-center gap-2 mt-3">
+                    <button class="h-8 px-3 bg-primary text-white rounded-lg hover:bg-primary-hover font-semibold text-[12px] transition-colors"
+                            type="button"
+                            @onclick="AcceptClipboardUrl">
+                        Buka & Cek
+                    </button>
+                    <button class="h-8 px-3 bg-white border border-line-border text-text-secondary hover:text-text-main rounded-lg font-semibold text-[12px] transition-colors"
+                            type="button"
+                            @onclick="DismissClipboardToast">
+                        Abaikan
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- 4. Download Completed Toast Notification -->
+    @if (CompletedDownloadItem != null && ShowCompletedToast)
+    {
+        <div class="fixed bottom-6 right-6 z-50 bg-white border border-line-border rounded-xl shadow-xl p-4 max-w-sm flex items-start gap-3 transition-all duration-200">
+            <div class="w-8 h-8 rounded-full bg-emerald-50 text-coral-green flex items-center justify-center shrink-0 mt-0.5 border border-emerald-100">
+                <span class="material-symbols-outlined text-[18px]">check_circle</span>
+            </div>
+            <div class="flex flex-col flex-1 min-w-0">
+                <span class="text-[13px] font-semibold text-text-main">Unduhan Berhasil Disimpan</span>
+                <span class="text-[12px] text-text-secondary truncate mt-0.5">@CompletedDownloadItem.Title</span>
+                <div class="flex items-center gap-2 mt-3">
+                    <button class="h-8 px-3 bg-primary text-white rounded-lg hover:bg-primary-hover font-semibold text-[12px] transition-colors flex items-center gap-1.5"
+                            type="button"
+                            @onclick="() => WindowManager.ShowInFolder(CompletedDownloadItem.OutputFilePath)">
+                        <span class="material-symbols-outlined text-[15px]">folder_open</span>
+                        <span>Buka Berkas</span>
+                    </button>
+                    <button class="h-8 px-3 bg-white border border-line-border text-text-secondary hover:text-text-main rounded-lg font-semibold text-[12px] transition-colors"
+                            type="button"
+                            @onclick="() => ShowCompletedToast = false">
+                        Tutup
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private string CurrentView = "Platform";
+    private PlatformType CurrentPlatform = PlatformType.Instagram;
+    private string CurrentUrl = string.Empty;
+    private MediaMetadata? CurrentMetadata;
+    private InstagramProfileMetadata? CurrentProfileMetadata;
+    private ProfileMediaCategory? InstagramInitialCategory;
+    private TikTokProfileMetadata? CurrentTikTokProfileMetadata;
+    private YouTubePlaylistMetadata? CurrentPlaylistMetadata;
+    private bool IsLoadingMetadata = false;
+    private string? ErrorMessage;
+
+    // Clipboard Toast State
+    private string? DetectedClipboardUrl;
+    private PlatformType DetectedClipboardPlatform = PlatformType.Unknown;
+    private bool ShowClipboardToast = false;
+    private System.Threading.Timer? _clipboardTimer;
+    private CancellationTokenSource? _clipboardToastCts;
+
+    // Download Completed Toast State
+    private DownloadItem? CompletedDownloadItem;
+    private bool ShowCompletedToast = false;
+
+    protected override void OnInitialized()
+    {
+        ClipboardService.OnSupportedUrlDetected += HandleClipboardDetected;
+        QueueManager.OnDownloadCompleted += HandleDownloadCompleted;
+
+        // Periodic clipboard check (every 3 seconds)
+        _clipboardTimer = new System.Threading.Timer(_ =>
+        {
+            ClipboardService.CheckClipboard();
+        }, null, 1500, 3000);
+    }
+
+    private void HandleClipboardDetected(string url, PlatformType platform)
+    {
+        if (url != CurrentUrl)
+        {
+            DetectedClipboardUrl = url;
+            DetectedClipboardPlatform = platform;
+            ShowClipboardToast = true;
+            StartClipboardToastTimer();
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void StartClipboardToastTimer()
+    {
+        _clipboardToastCts?.Cancel();
+        _clipboardToastCts = new CancellationTokenSource();
+        var token = _clipboardToastCts.Token;
+        var targetUrl = DetectedClipboardUrl;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(5000, token);
+                if (!token.IsCancellationRequested && DetectedClipboardUrl == targetUrl)
+                {
+                    ShowClipboardToast = false;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch (TaskCanceledException) { }
+        });
+    }
+
+    private void PauseClipboardToastTimer()
+    {
+        _clipboardToastCts?.Cancel();
+    }
+
+    private void ResumeClipboardToastTimer()
+    {
+        if (ShowClipboardToast)
+        {
+            StartClipboardToastTimer();
+        }
+    }
+
+    private async Task AcceptClipboardUrl()
+    {
+        _clipboardToastCts?.Cancel();
+        if (!string.IsNullOrEmpty(DetectedClipboardUrl))
+        {
+            CurrentPlatform = DetectedClipboardPlatform;
+            CurrentView = "Platform";
+            CurrentUrl = DetectedClipboardUrl;
+            ShowClipboardToast = false;
+            await HandleCheckUrl(DetectedClipboardUrl);
+        }
+    }
+
+    private void DismissClipboardToast()
+    {
+        _clipboardToastCts?.Cancel();
+        ShowClipboardToast = false;
+    }
+
+    private readonly Dictionary<PlatformType, string> _savedPlatformUrls = [];
+
+    private void HandlePlatformChanged(PlatformType platform)
+    {
+        if (CurrentPlatform == platform && CurrentView == "Platform")
+        {
+            // Pengguna menekan platform yang sedang aktif di sidebar:
+            // JANGAN reset apa pun! Pertahankan seluruh UI, daftar media, dan status saat ini.
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(CurrentUrl))
+        {
+            _savedPlatformUrls[CurrentPlatform] = CurrentUrl;
+        }
+
+        CurrentPlatform = platform;
+        CurrentView = "Platform";
+        ErrorMessage = null;
+
+        // Pulihkan URL terakhir untuk platform yang dipilih jika ada
+        if (_savedPlatformUrls.TryGetValue(platform, out var savedUrl) && !string.IsNullOrWhiteSpace(savedUrl))
+        {
+            CurrentUrl = savedUrl;
+        }
+        else if (platform == PlatformType.TikTok && CurrentTikTokProfileMetadata != null)
+        {
+            CurrentUrl = $"https://www.tiktok.com/@{CurrentTikTokProfileMetadata.Username}";
+        }
+        else if (platform == PlatformType.Instagram && CurrentProfileMetadata != null)
+        {
+            CurrentUrl = $"https://www.instagram.com/{CurrentProfileMetadata.Username}/";
+        }
+        else
+        {
+            CurrentUrl = string.Empty;
+        }
+
+        StateHasChanged();
+    }
+
+    private void HandleViewChanged(string view)
+    {
+        CurrentView = view;
+    }
+
+    private void HandleUrlChanged(string url)
+    {
+        CurrentUrl = url;
+        ErrorMessage = null;
+        if (!string.IsNullOrWhiteSpace(url))
+        {
+            _savedPlatformUrls[CurrentPlatform] = url;
+        }
+    }
+
+    private void HandlePlatformDetected(PlatformType platform)
+    {
+        if (CurrentPlatform != platform)
+        {
+            if (!string.IsNullOrWhiteSpace(CurrentUrl))
+            {
+                _savedPlatformUrls[CurrentPlatform] = CurrentUrl;
+            }
+            CurrentPlatform = platform;
+            ErrorMessage = null;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleUrlFromEmptyState(string url)
+    {
+        CurrentView = "Platform";
+        CurrentUrl = url;
+        await HandleCheckUrl(url);
+    }
+
+    private async Task HandleCheckUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+
+        IsLoadingMetadata = true;
+        ErrorMessage = null;
+        CurrentMetadata = null;
+        CurrentProfileMetadata = null;
+        CurrentTikTokProfileMetadata = null;
+        CurrentPlaylistMetadata = null;
+        StateHasChanged();
+
+        try
+        {
+            var detected = UrlDetector.DetectPlatform(url, CurrentPlatform);
+            if (detected == PlatformType.Unknown)
+            {
+                ErrorMessage = "Tautan ini belum didukung. Masukkan tautan Instagram, TikTok, X, YouTube Music, atau YouTube.";
+                return;
+            }
+
+            CurrentPlatform = detected;
+
+            if (detected == PlatformType.Instagram && UrlDetector.IsInstagramProfileUrl(url))
+            {
+                InstagramInitialCategory = UrlDetector.IsInstagramStoryUrl(url)
+                    ? ProfileMediaCategory.Story
+                    : null;
+                var profile = await YtDlpEngine.GetInstagramProfileMetadataAsync(url);
+                if (!string.IsNullOrWhiteSpace(profile?.ProfilePicUrl))
+                {
+                    _ = ImageCache.GetBase64DataUrlAsync(profile.ProfilePicUrl);
+                }
+                CurrentProfileMetadata = profile;
+            }
+            else if (detected == PlatformType.TikTok && UrlDetector.IsTikTokProfileUrl(url))
+            {
+                var profile = await YtDlpEngine.GetTikTokProfileMetadataAsync(url);
+                if (!string.IsNullOrWhiteSpace(profile?.AvatarUrl))
+                {
+                    _ = ImageCache.GetBase64DataUrlAsync(profile.AvatarUrl);
+                }
+                CurrentTikTokProfileMetadata = profile;
+            }
+            else if (detected == PlatformType.YouTube && UrlDetector.IsYouTubePlaylistUrl(url))
+            {
+                YouTubePlaylistMetadata? pl = null;
+                try
+                {
+                    pl = await YtDlpEngine.GetPlaylistMetadataAsync(url, detected);
+                }
+                catch
+                {
+                    // Fallback to single media if playlist extraction fails
+                }
+
+                if (pl != null && pl.Items.Count > 0)
+                {
+                    CurrentPlaylistMetadata = pl;
+                }
+                else
+                {
+                    var cleanUrl = UrlDetector.CleanMediaUrl(url);
+                    CurrentMetadata = await YtDlpEngine.GetMetadataAsync(cleanUrl, detected);
+                }
+            }
+            else if (detected == PlatformType.YouTubeMusic && UrlDetector.IsYouTubeMusicPlaylistUrl(url))
+            {
+                YouTubePlaylistMetadata? pl = null;
+                try
+                {
+                    pl = await YtDlpEngine.GetPlaylistMetadataAsync(url, detected);
+                }
+                catch
+                {
+                    // Fallback to single media if playlist extraction fails
+                }
+
+                if (pl != null && pl.Items.Count > 0)
+                {
+                    CurrentPlaylistMetadata = pl;
+                }
+                else
+                {
+                    var cleanUrl = UrlDetector.CleanMediaUrl(url);
+                    CurrentMetadata = await YtDlpEngine.GetMetadataAsync(cleanUrl, detected);
+                }
+            }
+            else
+            {
+                var cleanUrl = UrlDetector.CleanMediaUrl(url);
+                var meta = await YtDlpEngine.GetMetadataAsync(cleanUrl, detected);
+                CurrentMetadata = meta;
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsLoadingMetadata = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleReloadProfileWithSession(string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(CurrentUrl)) return;
+
+        var settings = StorageService.GetSettings();
+        settings.InstagramSessionId = string.IsNullOrWhiteSpace(sessionId) ? string.Empty : sessionId.Trim();
+        StorageService.SaveSettings(settings);
+
+        IsLoadingMetadata = true;
+        ErrorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var profile = await YtDlpEngine.GetInstagramProfileMetadataAsync(CurrentUrl, sessionId);
+            if (!string.IsNullOrWhiteSpace(profile?.ProfilePicUrl))
+            {
+                _ = ImageCache.GetBase64DataUrlAsync(profile.ProfilePicUrl);
+            }
+            CurrentProfileMetadata = profile;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsLoadingMetadata = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleReloadTikTokProfileWithSession(string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(CurrentUrl)) return;
+
+        var settings = StorageService.GetSettings();
+        settings.TikTokSessionId = string.IsNullOrWhiteSpace(sessionId) ? string.Empty : sessionId.Trim();
+        StorageService.SaveSettings(settings);
+
+        IsLoadingMetadata = true;
+        ErrorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var profile = await YtDlpEngine.GetTikTokProfileMetadataAsync(CurrentUrl, sessionId);
+            if (!string.IsNullOrWhiteSpace(profile?.AvatarUrl))
+            {
+                _ = ImageCache.GetBase64DataUrlAsync(profile.AvatarUrl);
+            }
+            CurrentTikTokProfileMetadata = profile;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsLoadingMetadata = false;
+            StateHasChanged();
+        }
+    }
+
+    private void HandleStartDownload(DownloadItem item)
+    {
+        QueueManager.Enqueue(item);
+        // Navigate to queue view so user sees active download progress
+        CurrentView = "Queue";
+        StateHasChanged();
+    }
+
+    private void HandleStartDownloadPlaylistBatch(List<DownloadItem> items)
+    {
+        if (items.Count == 0) return;
+
+        QueueManager.EnqueueRange(items);
+
+        CurrentView = "Queue";
+        StateHasChanged();
+    }
+
+    private void HandleStartDownloadBatch(List<ProfileMediaItem> items)
+    {
+        if (items.Count == 0) return;
+
+        var downloadItems = new List<DownloadItem>();
+
+        if (CurrentPlatform == PlatformType.TikTok && CurrentTikTokProfileMetadata is not null)
+        {
+            var author = CurrentTikTokProfileMetadata.Username;
+            foreach (var item in items)
+            {
+                var ext = item.IsVideo ? "mp4" : "jpg";
+                var shortcodeSuffix = !string.IsNullOrWhiteSpace(item.Shortcode) ? item.Shortcode : Guid.NewGuid().ToString()[..8];
+                var directUrls = item.IsCarousel && item.CarouselUrls.Count > 0
+                    ? item.CarouselUrls
+                    : (!string.IsNullOrWhiteSpace(item.MediaUrl) && (item.MediaUrl.Contains(".mp4") || item.MediaUrl.Contains(".jpg")) && !item.IsCarousel ? [ item.MediaUrl ] : new List<string>());
+
+                var categoryFolder = item.Category switch
+                {
+                    ProfileMediaCategory.Foto => "Foto",
+                    ProfileMediaCategory.Story => "Story",
+                    ProfileMediaCategory.Highlight => "Pinned",
+                    _ => "Video"
+                };
+
+                var formatDesc = item.IsCarousel
+                    ? $"TikTok · Foto ({item.CarouselCount} Berkas)"
+                    : $"TikTok · {categoryFolder} · {(item.IsVideo ? "HD MP4" : "JPG")}";
+
+                downloadItems.Add(new DownloadItem
+                {
+                    Url = !string.IsNullOrWhiteSpace(item.MediaUrl) ? item.MediaUrl : $"https://www.tiktok.com/@{author}/video/{item.Shortcode}",
+                    Platform = PlatformType.TikTok,
+                    Title = !string.IsNullOrWhiteSpace(item.Title) ? item.Title : $"TikTok @{author} #{shortcodeSuffix}",
+                    Author = author,
+                    ThumbnailUrl = item.ThumbnailUrl,
+                    FormatDescription = formatDesc,
+                    Extension = ext,
+                    SubCategory = categoryFolder,
+                    DirectDownloadUrls = directUrls,
+                    IsCarousel = item.IsCarousel,
+                    Status = DownloadStatus.Waiting
+                });
+            }
+
+            QueueManager.EnqueueRange(downloadItems);
+            CurrentView = "Queue";
+            StateHasChanged();
+            return;
+        }
+
+        if (CurrentProfileMetadata is null) return;
+
+        foreach (var item in items)
+        {
+            var ext = item.IsVideo ? "mp4" : "jpg";
+            var shortcodeSuffix = !string.IsNullOrWhiteSpace(item.Shortcode) ? item.Shortcode : Guid.NewGuid().ToString()[..8];
+            var directUrls = item.IsCarousel && item.CarouselUrls.Count > 0
+                ? item.CarouselUrls
+                : (!string.IsNullOrWhiteSpace(item.MediaUrl) ? [ item.MediaUrl ] : []);
+
+            var subCat = item.Category switch
+            {
+                ProfileMediaCategory.Highlight when !string.IsNullOrWhiteSpace(item.AlbumTitle) => $"Highlight\\{item.AlbumTitle}",
+                ProfileMediaCategory.Highlight => "Highlight",
+                ProfileMediaCategory.Story => "Story",
+                ProfileMediaCategory.Reels => "Reels",
+                _ => "Foto"
+            };
+
+            var formatDesc = item.IsCarousel
+                ? $"Instagram · Carousel ({directUrls.Count} Berkas) · 1080p"
+                : (item.Category == ProfileMediaCategory.Highlight && !string.IsNullOrWhiteSpace(item.AlbumTitle)
+                    ? $"Instagram · Highlight ({item.AlbumTitle}) · {(item.IsVideo ? "MP4" : "JPG Original")}"
+                    : $"Instagram · {item.CategoryName} · {(item.IsVideo ? "MP4" : "JPG Original")}");
+
+            var title = item.Category == ProfileMediaCategory.Highlight && !string.IsNullOrWhiteSpace(item.AlbumTitle)
+                ? $"{CurrentProfileMetadata.Username} - Highlight - {item.AlbumTitle} - {shortcodeSuffix}"
+                : $"{CurrentProfileMetadata.Username} - {item.CategoryName} - {shortcodeSuffix}";
+
+            downloadItems.Add(new DownloadItem
+            {
+                Url = !string.IsNullOrWhiteSpace(item.MediaUrl) ? item.MediaUrl : $"https://www.instagram.com/p/{item.Shortcode}/",
+                Platform = PlatformType.Instagram,
+                Title = title,
+                Author = CurrentProfileMetadata.Username,
+                ThumbnailUrl = item.ThumbnailUrl,
+                FormatDescription = formatDesc,
+                Extension = ext,
+                SubCategory = subCat,
+                DirectDownloadUrls = directUrls,
+                IsCarousel = item.IsCarousel,
+                Status = DownloadStatus.Waiting
+            });
+        }
+
+        QueueManager.EnqueueRange(downloadItems);
+        // Navigate to queue view so user sees queued items
+        CurrentView = "Queue";
+        StateHasChanged();
+    }
+
+    private void HandleDownloadCompleted(DownloadItem item)
+    {
+        if (StorageService.GetSettings().ShowNotifications)
+        {
+            CompletedDownloadItem = item;
+            ShowCompletedToast = true;
+            InvokeAsync(StateHasChanged);
+
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(6000);
+                if (CompletedDownloadItem?.Id == item.Id)
+                {
+                    ShowCompletedToast = false;
+                    await InvokeAsync(StateHasChanged);
+                }
+            });
+        }
+    }
+
+    public void Dispose()
+    {
+        ClipboardService.OnSupportedUrlDetected -= HandleClipboardDetected;
+        QueueManager.OnDownloadCompleted -= HandleDownloadCompleted;
+        _clipboardTimer?.Dispose();
+        _clipboardToastCts?.Cancel();
+        _clipboardToastCts?.Dispose();
+    }
+}

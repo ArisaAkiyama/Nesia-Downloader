@@ -1,0 +1,463 @@
+@using System.IO
+@inject IStorageService StorageService
+@inject IUrlDetectorService UrlDetector
+@inject IDownloadQueueManager QueueManager
+@inject IWindowManagerService WindowManager
+@implements IDisposable
+
+<div class="flex flex-col gap-5 w-full max-w-5xl pb-8">
+    <!-- Header & Statistics Counter Strip -->
+    <div class="flex items-center justify-between flex-wrap gap-3">
+        <div class="flex flex-col">
+            <div class="flex items-center gap-2.5">
+                <h1 class="text-[20px] font-bold text-text-main tracking-tight">Riwayat Unduhan</h1>
+            </div>
+            <p class="text-[12.5px] text-text-secondary mt-0.5">
+                Catatan lengkap seluruh aktivitas pengunduhan media di aplikasi ini.
+            </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button class="h-9 px-3.5 bg-white border border-line-border hover:bg-slate-50 text-text-main rounded-lg font-medium text-[12px] transition-colors flex items-center gap-1.5 shadow-xs active:scale-[0.98]"
+                    type="button"
+                    title="Buka folder unduhan di File Explorer"
+                    @onclick="OpenDownloadDirectory">
+                <span class="material-symbols-outlined text-[16px] text-primary">folder_open</span>
+                <span>Buka Folder</span>
+            </button>
+
+            @if (FailedCount > 0)
+            {
+                <button class="h-9 px-3 rounded-lg text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 font-medium text-[12px] transition-colors flex items-center gap-1 shadow-xs active:scale-[0.98]"
+                        type="button"
+                        title="Bersihkan hanya rekaman unduhan yang gagal"
+                        @onclick="StorageService.ClearFailedHistory">
+                    <span class="material-symbols-outlined text-[16px]">cleaning_services</span>
+                    <span>Bersihkan Gagal</span>
+                </button>
+            }
+
+            @if (AllHistory.Count > 0)
+            {
+                <button class="h-9 px-3 rounded-lg text-coral-red hover:bg-red-50 font-medium text-[12px] transition-colors flex items-center gap-1 active:scale-[0.98]"
+                        type="button"
+                        title="Hapus seluruh riwayat unduhan"
+                        @onclick="ClearAllHistory">
+                    <span class="material-symbols-outlined text-[16px]">delete_sweep</span>
+                    <span>Bersihkan Semua</span>
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (AllHistory.Count > 0)
+    {
+        <!-- Interactive Toolbar: Search, Status Filter & Platform Filter Chips -->
+        <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-line-border shadow-xs">
+            <!-- Search Input -->
+            <div class="relative flex-1 max-w-md">
+                <span class="material-symbols-outlined absolute left-3 top-2.5 text-[17px] text-slate-400">search</span>
+                <input type="text" 
+                       placeholder="Cari judul, pembuat, URL, format…"
+                       class="w-full h-9 pl-9 pr-8 bg-slate-50 border border-line-border rounded-lg text-[12.5px] text-text-main placeholder:text-slate-400 focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none transition-all"
+                       @bind="SearchQuery"
+                       @bind:event="oninput" />
+                @if (!string.IsNullOrWhiteSpace(SearchQuery))
+                {
+                    <button class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                            type="button"
+                            @onclick="() => SearchQuery = string.Empty">
+                        <span class="material-symbols-outlined text-[15px]">close</span>
+                    </button>
+                }
+            </div>
+
+            <!-- Filters Group: Status & Platform -->
+            <div class="flex items-center gap-2 flex-wrap">
+
+                <!-- Platform Filter Chips (Logo Only) -->
+                <div class="flex items-center gap-1.5 overflow-x-auto">
+                    <button type="button"
+                            class="h-8 px-2.5 rounded-lg text-[11.5px] font-medium whitespace-nowrap transition-colors flex items-center gap-1 active:scale-[0.98] @(SelectedPlatformFilter == "All" ? "bg-primary text-white shadow-xs font-semibold" : "bg-slate-50 text-text-secondary hover:bg-slate-100 hover:text-text-main border border-line-border")"
+                            title="Tampilkan Semua Platform (@AllHistory.Count)"
+                            @onclick='() => SelectedPlatformFilter = "All"'>
+                        <span>Semua Plat.</span>
+                    </button>
+
+                    @foreach (var plat in new[] { "Instagram", "TikTok", "X", "YouTube", "YouTubeMusic" })
+                    {
+                        var pt = Enum.Parse<PlatformType>(plat);
+                        var platName = UrlDetector.GetPlatformName(pt);
+                        var count = AllHistory.Count(h => h.Platform == pt);
+                        <button type="button"
+                                title="@platName (@count)"
+                                aria-label="@platName"
+                                class="w-8 h-8 rounded-lg transition-colors flex items-center justify-center shrink-0 active:scale-[0.98] @(SelectedPlatformFilter == plat ? "bg-primary text-white shadow-xs font-semibold" : "bg-slate-50 text-text-secondary hover:bg-slate-100 hover:text-text-main border border-line-border")"
+                                @onclick="() => TogglePlatformFilter(plat)">
+                            <PlatformIcon Platform="pt" Class="w-4 h-4" />
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- History List OR Empty State -->
+    @if (AllHistory.Count == 0)
+    {
+        <!-- INTERACTIVE EMPTY STATE -->
+        <div class="flex flex-col items-center justify-center p-8 bg-white border border-line-border rounded-2xl shadow-xs text-center my-4">
+            <div class="w-16 h-16 rounded-2xl bg-gradient-to-b from-primary-soft to-primary-very-soft border border-primary/20 flex items-center justify-center mb-4 text-primary shadow-xs">
+                <span class="material-symbols-outlined text-[32px]">history</span>
+            </div>
+            <h2 class="text-[18px] font-bold text-text-main mb-1 tracking-tight">Riwayat Masih Kosong</h2>
+            <p class="text-[13px] text-text-secondary max-w-sm leading-relaxed mb-5">
+                Setiap media yang berhasil maupun gagal diunduh akan tercatat di sini sehingga Anda dapat memutar atau mengunduh ulang dengan mudah.
+            </p>
+            <button class="h-9 px-5 bg-primary hover:bg-primary-hover active:bg-primary-pressed text-white rounded-lg font-medium text-[13px] transition-colors inline-flex items-center justify-center gap-2 shadow-xs whitespace-nowrap active:scale-[0.98]"
+                    type="button"
+                    @onclick="() => NavigateTo(PlatformType.Instagram)">
+                <span class="material-symbols-outlined text-[17px]">download</span>
+                <span>Mulai Mengunduh</span>
+            </button>
+        </div>
+    }
+    else if (FilteredHistory.Count == 0)
+    {
+        <!-- No Search/Filter Results -->
+        <div class="flex flex-col items-center justify-center py-12 bg-white border border-line-border rounded-2xl shadow-xs text-center">
+            <span class="material-symbols-outlined text-[36px] text-slate-300 mb-2">search_off</span>
+            <h3 class="text-[14px] font-bold text-text-main">Tidak Ada Riwayat yang Cocok</h3>
+            <p class="text-[12px] text-text-secondary mt-0.5">Coba sesuaikan kata kunci atau filter status/platform Anda.</p>
+            <button class="mt-3 text-[12px] text-primary hover:underline font-semibold"
+                    type="button"
+                    @onclick="ResetFilters">
+                Reset Semua Filter
+            </button>
+        </div>
+    }
+    else
+    {
+        <!-- History Cards List -->
+        <div class="flex flex-col gap-2.5">
+            @foreach (var record in FilteredHistory)
+            {
+                var resolvedPath = ResolveActualFilePath(record);
+                var fileExists = !string.IsNullOrWhiteSpace(resolvedPath);
+
+                <div class="bg-white border border-line-border rounded-2xl p-3.5 shadow-xs flex flex-col sm:flex-row items-start sm:items-center gap-3.5 hover:border-primary/40 transition-all duration-150">
+                    
+                    <!-- Thumbnail -->
+                    <div class="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-sand-white shrink-0 overflow-hidden border border-line-border flex items-center justify-center shadow-xs">
+                        <PlatformIcon Platform="record.Platform" Class="w-7 h-7 text-slate-300 absolute inset-0 m-auto pointer-events-none" />
+                        @{
+                            var effectiveThumb = GetEffectiveThumbnailUrl(record);
+                        }
+                        @if (!string.IsNullOrEmpty(effectiveThumb))
+                        {
+                            <img src="@effectiveThumb" 
+                                 alt="Thumb" 
+                                 class="w-full h-full object-cover relative z-10" 
+                                 loading="lazy" 
+                                 referrerpolicy="no-referrer"
+                                 onerror="this.style.display='none';" />
+                        }
+                    </div>
+
+                    <!-- Details & Status -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-[13.5px] font-bold text-text-main truncate max-w-md sm:max-w-lg" title="@record.Title">
+                                @record.Title
+                            </h3>
+                            @if (record.IsSuccess)
+                            {
+                                <span class="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-emerald-50 text-coral-green border border-emerald-200 flex items-center gap-1">
+                                    <span class="material-symbols-outlined text-[12px]">check_circle</span>
+                                    <span>Sukses</span>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-red-50 text-coral-red border border-red-200 flex items-center gap-1"
+                                      title="@record.ErrorMessage">
+                                    <span class="material-symbols-outlined text-[12px]">error</span>
+                                    <span>Gagal</span>
+                                </span>
+                            }
+                        </div>
+
+                        <!-- Sub-details / Error Message -->
+                        @if (!record.IsSuccess && !string.IsNullOrWhiteSpace(record.ErrorMessage))
+                        {
+                            <div class="text-[11px] text-coral-red bg-red-50/70 border border-red-100 rounded-md px-2 py-0.5 mt-1 max-w-lg truncate" title="@record.ErrorMessage">
+                                Galat: @record.ErrorMessage
+                            </div>
+                        }
+
+                        <div class="flex items-center gap-2.5 text-[11px] text-text-secondary mt-1 flex-wrap">
+                            @if (!string.IsNullOrWhiteSpace(record.Author))
+                            {
+                                <span class="font-medium text-text-main">
+                                    @record.Author
+                                </span>
+                            }
+                            <span class="flex items-center gap-1 font-semibold text-slate-700">
+                                <PlatformIcon Platform="record.Platform" Class="w-3.5 h-3.5 shrink-0" />
+                                <span>@UrlDetector.GetPlatformName(record.Platform)</span>
+                            </span>
+                            <span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-medium">@record.Format</span>
+                            @if (!string.IsNullOrWhiteSpace(record.FileSize) && record.FileSize != "--")
+                            {
+                                <span class="text-slate-500 font-medium">@record.FileSize</span>
+                            }
+                            <span class="text-slate-400" title="@record.Timestamp.ToString("g", IndonesianCulture)">
+                                @record.Timestamp.Humanize(culture: IndonesianCulture)
+                            </span>
+
+                            @if (record.IsSuccess && !fileExists)
+                            {
+                                <span class="text-amber-600 font-medium bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+                                    Berkas Dihapus/Dipindahkan
+                                </span>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Action Controls -->
+                    <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center flex-wrap">
+                        @if (record.IsSuccess && fileExists)
+                        {
+                            <!-- Play / Open File Button -->
+                            <button class="h-8 px-2.5 rounded-lg bg-primary hover:bg-primary-hover active:bg-primary-pressed text-white font-medium text-[11.5px] transition-colors flex items-center gap-1 shadow-xs active:scale-[0.98]"
+                                    type="button"
+                                    title="Putar atau buka berkas ini"
+                                    @onclick="() => WindowManager.OpenFile(resolvedPath)">
+                                <span class="material-symbols-outlined text-[15px]">play_circle</span>
+                                <span>Buka Berkas</span>
+                            </button>
+
+                            <!-- Show in Folder Button -->
+                            <button class="h-8 px-2 rounded-lg border border-line-border bg-white hover:bg-slate-50 text-text-secondary hover:text-text-main transition-colors flex items-center justify-center shadow-xs active:scale-[0.98]"
+                                    type="button"
+                                    title="Tampilkan lokasi berkas di Folder Explorer"
+                                    @onclick="() => WindowManager.ShowInFolder(resolvedPath)">
+                                <span class="material-symbols-outlined text-[15px]">folder_open</span>
+                            </button>
+                        }
+
+                        @if (!string.IsNullOrEmpty(record.SourceUrl))
+                        {
+                            <!-- Redownload Button -->
+                            <button class="h-8 px-2.5 rounded-lg border border-line-border bg-white hover:bg-slate-50 text-text-main font-medium text-[11.5px] transition-colors flex items-center gap-1 shadow-xs active:scale-[0.98]"
+                                    type="button"
+                                    title="Unduh kembali media ini"
+                                    @onclick="() => Redownload(record)">
+                                <span class="material-symbols-outlined text-[15px] text-primary">refresh</span>
+                                <span>Unduh Ulang</span>
+                            </button>
+                        }
+
+                        <!-- Delete Single Item Button -->
+                        <button class="h-8 w-8 rounded-lg hover:bg-red-50 text-slate-400 hover:text-coral-red transition-colors flex items-center justify-center active:scale-[0.98]"
+                                type="button"
+                                title="Hapus dari riwayat"
+                                @onclick="() => StorageService.DeleteHistory(record.Id)">
+                            <span class="material-symbols-outlined text-[16px]">delete</span>
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo IndonesianCulture = new("id-ID");
+
+    [Parameter] public EventCallback<PlatformType> OnNavigateToPlatform { get; set; }
+    [Parameter] public EventCallback OnNavigateToQueue { get; set; }
+
+    private string SearchQuery = string.Empty;
+    private string SelectedPlatformFilter = "All";
+    private string SelectedStatusFilter = "All"; // All, Success, Failed
+    private List<HistoryRecord> AllHistory = [];
+
+    private int SuccessCount => AllHistory.Count(h => h.IsSuccess);
+    private int FailedCount => AllHistory.Count(h => !h.IsSuccess);
+
+    protected override void OnInitialized()
+    {
+        StorageService.OnHistoryChanged += HandleHistoryChanged;
+        LoadHistory();
+    }
+
+    private void HandleHistoryChanged()
+    {
+        LoadHistory();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void LoadHistory()
+    {
+        AllHistory = StorageService.GetHistory()
+            .OrderByDescending(h => h.Timestamp)
+            .ToList();
+    }
+
+    private List<HistoryRecord> FilteredHistory
+    {
+        get
+        {
+            var query = AllHistory.AsEnumerable();
+
+            if (!string.IsNullOrWhiteSpace(SearchQuery))
+            {
+                var q = SearchQuery.Trim();
+                query = query.Where(h =>
+                    h.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(h.Author) && h.Author.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(h.SourceUrl) && h.SourceUrl.Contains(q, StringComparison.OrdinalIgnoreCase)) ||
+                    h.Format.Contains(q, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (SelectedPlatformFilter != "All")
+            {
+                query = query.Where(h => h.Platform.ToString().Equals(SelectedPlatformFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (SelectedStatusFilter == "Success")
+            {
+                query = query.Where(h => h.IsSuccess);
+            }
+            else if (SelectedStatusFilter == "Failed")
+            {
+                query = query.Where(h => !h.IsSuccess);
+            }
+
+            return query.ToList();
+        }
+    }
+
+    private string? ResolveActualFilePath(HistoryRecord record)
+    {
+        if (string.IsNullOrWhiteSpace(record.FilePath)) return null;
+
+        // 1. Direct path check
+        if (File.Exists(record.FilePath))
+            return record.FilePath;
+
+        // 2. Check if file exists with format extension (e.g., .opus, .mp3, .m4a instead of intermediate .webm)
+        if (!string.IsNullOrWhiteSpace(record.Format))
+        {
+            var expectedExt = record.Format.Trim().ToLowerInvariant();
+            var altExt = Path.ChangeExtension(record.FilePath, expectedExt);
+            if (File.Exists(altExt))
+                return altExt;
+        }
+
+        // 3. Check inside configured download directory by filename or matching base name
+        var settings = StorageService.GetSettings();
+        if (Directory.Exists(settings.DownloadFolderPath))
+        {
+            var fileName = Path.GetFileName(record.FilePath);
+            var inDownloadDir = Path.Combine(settings.DownloadFolderPath, fileName);
+            if (File.Exists(inDownloadDir))
+                return inDownloadDir;
+
+            if (!string.IsNullOrWhiteSpace(record.Format))
+            {
+                var altInDownloadDir = Path.ChangeExtension(inDownloadDir, record.Format.Trim().ToLowerInvariant());
+                if (File.Exists(altInDownloadDir))
+                    return altInDownloadDir;
+            }
+
+            var baseName = Path.GetFileNameWithoutExtension(record.FilePath);
+            var dirInfo = new DirectoryInfo(settings.DownloadFolderPath);
+            var matchedFile = dirInfo.GetFiles(baseName + ".*")
+                .Where(f => !f.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase) && 
+                            !f.Name.EndsWith(".ytdl", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(f => f.LastWriteTimeUtc)
+                .FirstOrDefault();
+            if (matchedFile != null)
+                return matchedFile.FullName;
+        }
+
+        return null;
+    }
+
+    private string GetEffectiveThumbnailUrl(HistoryRecord record)
+    {
+        if (!string.IsNullOrEmpty(record.ThumbnailUrl))
+            return record.ThumbnailUrl;
+
+        // Fallback: cari dari rekaman riwayat lain yang memiliki SourceUrl atau FilePath yang sama
+        if (!string.IsNullOrEmpty(record.SourceUrl))
+        {
+            var match = AllHistory.FirstOrDefault(r => !string.IsNullOrEmpty(r.ThumbnailUrl) && 
+                (r.SourceUrl == record.SourceUrl || (!string.IsNullOrEmpty(record.FilePath) && r.FilePath == record.FilePath)));
+            if (match != null && !string.IsNullOrEmpty(match.ThumbnailUrl))
+            {
+                return match.ThumbnailUrl;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private void TogglePlatformFilter(string plat)
+    {
+        SelectedPlatformFilter = SelectedPlatformFilter == plat ? "All" : plat;
+    }
+
+    private void ToggleStatusFilter(string status)
+    {
+        SelectedStatusFilter = SelectedStatusFilter == status ? "All" : status;
+    }
+
+    private void ResetFilters()
+    {
+        SearchQuery = string.Empty;
+        SelectedPlatformFilter = "All";
+        SelectedStatusFilter = "All";
+    }
+
+    private void ClearAllHistory()
+    {
+        StorageService.ClearHistory();
+    }
+
+    private async Task Redownload(HistoryRecord record)
+    {
+        var item = new DownloadItem
+        {
+            Url = record.SourceUrl,
+            Platform = record.Platform,
+            Title = record.Title,
+            Author = record.Author ?? string.Empty,
+            ThumbnailUrl = record.ThumbnailUrl,
+            FormatDescription = $"{record.Platform} · {record.Format}",
+            Extension = record.Format.ToLowerInvariant(),
+            SubCategory = record.SubCategory ?? string.Empty,
+            Status = DownloadStatus.Waiting
+        };
+        QueueManager.Enqueue(item);
+        await OnNavigateToQueue.InvokeAsync();
+    }
+
+    private void OpenDownloadDirectory()
+    {
+        var settings = StorageService.GetSettings();
+        WindowManager.OpenFolder(settings.DownloadFolderPath);
+    }
+
+    private async Task NavigateTo(PlatformType platform)
+    {
+        await OnNavigateToPlatform.InvokeAsync(platform);
+    }
+
+    public void Dispose()
+    {
+        StorageService.OnHistoryChanged -= HandleHistoryChanged;
+    }
+}

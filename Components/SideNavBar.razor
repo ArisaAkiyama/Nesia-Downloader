@@ -1,0 +1,137 @@
+@inject IDownloadQueueManager QueueManager
+@implements IDisposable
+
+<aside class="w-56 sm:w-60 bg-sand-white border-r border-line-border flex flex-col justify-between p-3 select-none shrink-0 h-full">
+    <!-- Top Group: Nav Sections -->
+    <div class="flex flex-col gap-3 overflow-y-auto pr-0.5">
+        <!-- Section: Platform -->
+        <div class="flex flex-col gap-1">
+            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 mb-0.5">Platform</span>
+
+            <!-- Instagram -->
+            <button class="@GetNavClass(CurrentView == "Platform" && CurrentPlatform == PlatformType.Instagram)"
+                    @onclick="() => SelectPlatform(PlatformType.Instagram)">
+                <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 @(CurrentView == "Platform" && CurrentPlatform == PlatformType.Instagram ? "text-primary" : "text-text-secondary group-hover:text-text-main")">
+                    <PlatformIcon Platform="PlatformType.Instagram" Class="w-4 h-4" />
+                </div>
+                <span class="truncate">Instagram</span>
+            </button>
+
+            <!-- TikTok -->
+            <button class="@GetNavClass(CurrentView == "Platform" && CurrentPlatform == PlatformType.TikTok)"
+                    @onclick="() => SelectPlatform(PlatformType.TikTok)">
+                <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 @(CurrentView == "Platform" && CurrentPlatform == PlatformType.TikTok ? "text-primary" : "text-text-secondary group-hover:text-text-main")">
+                    <PlatformIcon Platform="PlatformType.TikTok" Class="w-4 h-4" />
+                </div>
+                <span class="truncate">TikTok</span>
+            </button>
+
+            <!-- X (Twitter) -->
+            <button class="@GetNavClass(CurrentView == "Platform" && CurrentPlatform == PlatformType.X)"
+                    @onclick="() => SelectPlatform(PlatformType.X)">
+                <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 @(CurrentView == "Platform" && CurrentPlatform == PlatformType.X ? "text-primary" : "text-text-secondary group-hover:text-text-main")">
+                    <PlatformIcon Platform="PlatformType.X" Class="w-4 h-4" />
+                </div>
+                <span class="truncate">X (Twitter)</span>
+            </button>
+
+            <!-- YouTube Music -->
+            <button class="@GetNavClass(CurrentView == "Platform" && CurrentPlatform == PlatformType.YouTubeMusic)"
+                    @onclick="() => SelectPlatform(PlatformType.YouTubeMusic)">
+                <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 @(CurrentView == "Platform" && CurrentPlatform == PlatformType.YouTubeMusic ? "text-primary" : "text-text-secondary group-hover:text-text-main")">
+                    <PlatformIcon Platform="PlatformType.YouTubeMusic" Class="w-4 h-4" />
+                </div>
+                <span class="truncate">YouTube Music</span>
+            </button>
+
+            <!-- YouTube -->
+            <button class="@GetNavClass(CurrentView == "Platform" && CurrentPlatform == PlatformType.YouTube)"
+                    @onclick="() => SelectPlatform(PlatformType.YouTube)">
+                <div class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 @(CurrentView == "Platform" && CurrentPlatform == PlatformType.YouTube ? "text-primary" : "text-text-secondary group-hover:text-text-main")">
+                    <PlatformIcon Platform="PlatformType.YouTube" Class="w-4 h-4" />
+                </div>
+                <span class="truncate">YouTube</span>
+            </button>
+        </div>
+
+        <!-- Section: Unduhan -->
+        <div class="flex flex-col gap-1 pt-2 border-t border-line-border/70">
+            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-2 mb-0.5">Unduhan</span>
+
+            <!-- Antrean -->
+            <button class="@GetNavClass(CurrentView == "Queue") justify-between"
+                    @onclick='() => SelectView("Queue")'>
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-[17px]">downloading</span>
+                    <span class="truncate">Antrean</span>
+                </div>
+                @if (ActiveQueueCount > 0)
+                {
+                    <span class="bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded-full min-w-[20px] text-center leading-none shadow-xs font-mono">
+                        @ActiveQueueCount
+                    </span>
+                }
+            </button>
+
+            <!-- Riwayat -->
+            <button class="@GetNavClass(CurrentView == "History")"
+                    @onclick='() => SelectView("History")'>
+                <span class="material-symbols-outlined text-[17px]">history</span>
+                <span class="truncate">Riwayat</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Footer Action: Pengaturan -->
+    <div class="pt-2 border-t border-line-border/70 shrink-0">
+        <button class="@GetNavClass(CurrentView == "Settings")"
+                @onclick='() => SelectView("Settings")'>
+            <span class="material-symbols-outlined text-[17px]">settings</span>
+            <span class="truncate">Pengaturan</span>
+        </button>
+    </div>
+</aside>
+
+@code {
+    [Parameter] public string CurrentView { get; set; } = "Platform";
+    [Parameter] public PlatformType CurrentPlatform { get; set; } = PlatformType.Instagram;
+    [Parameter] public EventCallback<PlatformType> OnPlatformChanged { get; set; }
+    [Parameter] public EventCallback<string> OnViewChanged { get; set; }
+
+    private int ActiveQueueCount => QueueManager.GetActiveCount();
+
+    protected override void OnInitialized()
+    {
+        QueueManager.OnQueueChanged += HandleQueueChanged;
+    }
+
+    private void HandleQueueChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SelectPlatform(PlatformType platform)
+    {
+        await OnPlatformChanged.InvokeAsync(platform);
+        await OnViewChanged.InvokeAsync("Platform");
+    }
+
+    private async Task SelectView(string view)
+    {
+        await OnViewChanged.InvokeAsync(view);
+    }
+
+    private string GetNavClass(bool isActive)
+    {
+        if (isActive)
+        {
+            return "group flex items-center gap-2.5 px-3 py-2 rounded-lg bg-primary-soft text-primary font-semibold text-[13px] border-l-[3.5px] border-primary shadow-xs transition-all duration-150 ease-in-out w-full text-left";
+        }
+        return "group flex items-center gap-2.5 px-3 py-2 rounded-lg text-text-secondary font-medium text-[13px] hover:bg-mist-blue hover:text-text-main transition-all duration-150 ease-in-out w-full text-left";
+    }
+
+    public void Dispose()
+    {
+        QueueManager.OnQueueChanged -= HandleQueueChanged;
+    }
+}

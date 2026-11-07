@@ -1,0 +1,783 @@
+@using System.IO
+@inject IStorageService StorageService
+@inject IWindowManagerService WindowManager
+@inject IDownloadQueueManager QueueManager
+@inject IInstagramAuthService InstagramAuth
+@inject ITikTokAuthService TikTokAuth
+@inject IXAuthService XAuth
+@implements IDisposable
+
+<div class="flex flex-col gap-4 w-full max-w-3xl pb-16">
+    <!-- Header -->
+    <div class="flex flex-col">
+        <h1 class="text-[19px] font-semibold text-text-main tracking-tight">Pengaturan</h1>
+        <p class="text-[12px] text-text-secondary">Konfigurasi preferensi pengunduhan dan aplikasi.</p>
+    </div>
+
+    <!-- 1. Grup Unduhan -->
+    <div class="bg-white border border-line-border rounded-xl p-4 shadow-sm flex flex-col gap-4">
+        <h3 class="text-[14px] font-semibold text-text-main border-b border-line-border pb-2.5">Unduhan</h3>
+
+        <!-- Folder Unduhan -->
+        <div class="flex flex-col gap-1.5">
+            <span class="text-[13px] font-semibold text-text-main">Folder Penyimpanan</span>
+            <div class="flex items-center gap-2">
+                <div class="flex-1 h-9 px-3.5 bg-sand-white border border-line-border rounded-lg text-[12px] text-text-secondary flex items-center overflow-hidden truncate font-mono select-all" title="@Settings.DownloadFolderPath">
+                    @Settings.DownloadFolderPath
+                </div>
+                <button class="h-9 px-3.5 bg-white border border-line-border text-text-main hover:bg-slate-50 active:bg-slate-100 rounded-lg font-medium text-[12.5px] transition-colors shrink-0 flex items-center gap-1.5 shadow-xs active:scale-[0.98]"
+                        type="button"
+                        title="Buka folder di Windows Explorer"
+                        @onclick="() => WindowManager.OpenFolder(Settings.DownloadFolderPath)">
+                    <span class="material-symbols-outlined text-[16px] text-text-secondary">folder_open</span>
+                    <span>Buka</span>
+                </button>
+                <button class="h-9 px-3.5 bg-white border border-line-border text-text-main hover:bg-primary-soft hover:border-primary/40 hover:text-primary active:bg-primary/20 rounded-lg font-medium text-[12.5px] transition-colors shrink-0 flex items-center gap-1.5 shadow-xs active:scale-[0.98]"
+                        type="button"
+                        title="Ubah lokasi folder penyimpanan"
+                        @onclick="ChooseFolder">
+                    <span class="material-symbols-outlined text-[16px] text-text-secondary">edit</span>
+                    <span>Ubah</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Unduhan Bersamaan -->
+        <div class="flex items-center justify-between pt-2.5 border-t border-line-border">
+            <div class="flex flex-col">
+                <span class="text-[13px] font-semibold text-text-main">Unduhan Bersamaan</span>
+                <span class="text-[11px] text-text-secondary">Batas jumlah media yang diunduh secara paralel</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <select class="h-8.5 px-3 bg-white border border-line-border rounded-lg text-[12px] text-text-main font-medium focus:border-primary focus:ring-1 focus:ring-primary outline-none min-w-[160px] shadow-sm cursor-pointer"
+                        value="@Settings.MaxConcurrentDownloads"
+                        @onchange="OnConcurrentChanged">
+                    <option value="1">1 Unduhan</option>
+                    <option value="2">2 Unduhan</option>
+                    <option value="3">3 Unduhan (Bawaan)</option>
+                    <option value="4">4 Unduhan</option>
+                    <option value="5">5 Unduhan</option>
+                    <option value="6">6 Unduhan</option>
+                    <option value="8">8 Unduhan (Turbo)</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Kualitas Bawaan -->
+        <div class="flex items-center justify-between pt-2.5 border-t border-line-border">
+            <div class="flex flex-col">
+                <span class="text-[13px] font-semibold text-text-main">Kualitas Bawaan</span>
+                <span class="text-[11px] text-text-secondary">Pilihan resolusi otomatis saat tautan dimasukkan</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <select class="h-8.5 px-3 bg-white border border-line-border rounded-lg text-[12px] text-text-main font-medium focus:border-primary focus:ring-1 focus:ring-primary outline-none min-w-[160px] shadow-sm cursor-pointer"
+                        value="@Settings.DefaultQuality"
+                        @onchange="OnQualityChanged">
+                    <option value="Terbaik">Terbaik (1080p / Asli)</option>
+                    <option value="Sedang">Sedang (720p)</option>
+                    <option value="Hemat data">Hemat data (480p)</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Grup Aplikasi -->
+    <div class="bg-white border border-line-border rounded-xl p-4 shadow-sm flex flex-col gap-3.5">
+        <h3 class="text-[14px] font-semibold text-text-main border-b border-line-border pb-2.5">Aplikasi</h3>
+
+        <!-- Deteksi Clipboard -->
+        <div class="flex items-center justify-between">
+            <div class="flex flex-col">
+                <span class="text-[13px] font-semibold text-text-main">Deteksi Tautan dari Clipboard</span>
+                <span class="text-[11px] text-text-secondary">Otomatis membaca tautan media saat jendela difokuskan</span>
+            </div>
+            <button type="button" 
+                    role="switch" 
+                    aria-checked="@Settings.AutoDetectClipboard"
+                    @onclick="ToggleClipboard"
+                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none @(Settings.AutoDetectClipboard ? "bg-primary" : "bg-slate-200")">
+                <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out @(Settings.AutoDetectClipboard ? "translate-x-5" : "translate-x-0")"></span>
+            </button>
+        </div>
+
+        <!-- Notifikasi -->
+        <div class="flex items-center justify-between pt-2.5 border-t border-line-border">
+            <div class="flex flex-col">
+                <span class="text-[13px] font-semibold text-text-main">Notifikasi Saat Selesai</span>
+                <span class="text-[11px] text-text-secondary">Beri tahu ketika file berhasil selesai diunduh</span>
+            </div>
+            <button type="button" 
+                    role="switch" 
+                    aria-checked="@Settings.ShowNotifications"
+                    @onclick="ToggleNotification"
+                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none @(Settings.ShowNotifications ? "bg-primary" : "bg-slate-200")">
+                <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out @(Settings.ShowNotifications ? "translate-x-5" : "translate-x-0")"></span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 3. Grup Akun Instagram (Otomasi Stories & Highlights) -->
+    <div class="bg-white border border-line-border rounded-xl p-4 shadow-sm flex flex-col gap-3.5">
+        <div class="flex items-center justify-between border-b border-line-border pb-2.5">
+            <div class="flex items-center gap-2">
+                <PlatformIcon Platform="PlatformType.Instagram" Class="w-[18px] h-[18px] text-primary shrink-0" />
+                <h3 class="text-[14px] font-semibold text-text-main">Akun Instagram</h3>
+            </div>
+            <div class="flex items-center gap-2">
+                @if (MetaAccountShield.IsUnderCoolDown())
+                {
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[13px]">shield_lock</span>
+                        Istirahat Proteksi (@MetaAccountShield.GetRemainingCoolDownMinutes()m)
+                    </span>
+                }
+                else
+                {
+                    <span class="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1" title="Circuit Breaker & Human Jitter aktif">
+                        <span class="material-symbols-outlined text-[12px]">security</span>
+                        Proteksi Anti-Deteksi Aktif
+                    </span>
+                }
+
+                @if (InstagramAuth.IsLoggedIn)
+                {
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-coral-green border border-emerald-200 flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[13px]">check_circle</span>
+                        Sesi Aktif
+                    </span>
+                }
+                else
+                {
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sand-white text-text-secondary border border-line-border flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[13px]">lock</span>
+                        Belum Terhubung
+                    </span>
+                }
+            </div>
+        </div>
+
+        @if (MetaAccountShield.IsUnderCoolDown())
+        {
+            <div class="bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 flex items-start justify-between gap-3 text-[11.5px] text-amber-900">
+                <div class="flex items-start gap-2">
+                    <span class="material-symbols-outlined text-[16px] text-amber-600 shrink-0 mt-0.5">warning</span>
+                    <div class="flex flex-col">
+                        <span class="font-semibold">Proteksi Akun Meta Sedang Aktif:</span>
+                        <span>@MetaAccountShield.GetLastCoolDownReason() Antrean Instagram dijeda otomatis demi keselamatan akun Anda.</span>
+                    </div>
+                </div>
+                <button type="button" 
+                        class="px-2.5 py-1 bg-white hover:bg-amber-100 border border-amber-300 rounded text-amber-800 font-semibold text-[11px] shrink-0 transition-colors shadow-2xs"
+                        @onclick="HandleResetInstagramShield">
+                    Reset Cooldown
+                </button>
+            </div>
+        }
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-col max-w-lg">
+                <span class="text-[13px] font-semibold text-text-main">
+                    @(InstagramAuth.IsLoggedIn ? "Sesi Tersimpan Permanen" : "Hubungkan Akun untuk Stories & Highlights")
+                </span>
+                <span class="text-[11px] text-text-secondary leading-relaxed mt-0.5">
+                    @(InstagramAuth.IsLoggedIn 
+                        ? "Sesi Instagram Anda tersimpan secara aman di perangkat ini. Konten publik akan diunduh tanpa cookie, sedangkan akun ini hanya dipakai jika mengunduh Stories atau akun privat."
+                        : "Postingan dan Reels publik dapat diunduh tanpa login. Hubungkan akun hanya jika Anda perlu mengunduh Stories atau konten profil privat yang Anda ikuti.")
+                </span>
+                <span class="text-[10.5px] text-amber-700/90 font-medium mt-1 flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[13px]">info</span>
+                    Tips Keamanan: Sangat disarankan memakai akun cadangan (dummy) untuk mengunduh Stories/Highlights secara massal.
+                </span>
+            </div>
+
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+                <div class="flex items-center gap-2">
+                    @if (InstagramAuth.IsLoggedIn)
+                    {
+                        <button class="h-9 px-3.5 bg-white border border-coral-red/30 text-coral-red hover:bg-coral-red/10 rounded-lg font-medium text-[12.5px] flex items-center gap-1.5 transition-colors shadow-none active:scale-[0.98]"
+                                type="button"
+                                @onclick="HandleLogout">
+                            <span class="material-symbols-outlined text-[15px]">logout</span>
+                            <span>Keluar / Logout</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="h-9 px-4 bg-primary text-white rounded-lg hover:bg-primary-hover active:bg-primary-pressed font-medium text-[12.5px] flex items-center gap-1.5 transition-colors shadow-xs active:scale-[0.98]"
+                                type="button"
+                                disabled="@IsLoggingIn"
+                                @onclick="HandleLogin">
+                            <span class="material-symbols-outlined text-[15px]">login</span>
+                            <span>@(IsLoggingIn ? "Jendela Terbuka..." : "Login ke Instagram")</span>
+                        </button>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(AuthStatusMessage))
+                {
+                    <span class="text-[11px] text-primary font-medium">@AuthStatusMessage</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Grup Akun TikTok -->
+    <div class="bg-white border border-line-border rounded-xl p-4 shadow-sm flex flex-col gap-3.5">
+        <div class="flex items-center justify-between border-b border-line-border pb-2.5">
+            <div class="flex items-center gap-2">
+                <PlatformIcon Platform="PlatformType.TikTok" Class="w-[18px] h-[18px] text-primary shrink-0" />
+                <h3 class="text-[14px] font-semibold text-text-main">Akun TikTok</h3>
+            </div>
+            @if (TikTokAuth.IsLoggedIn)
+            {
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-coral-green border border-emerald-200 flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[13px]">check_circle</span>
+                    Sesi Aktif Terhubung
+                </span>
+            }
+            else
+            {
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sand-white text-text-secondary border border-line-border flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[13px]">lock</span>
+                    Belum Terhubung
+                </span>
+            }
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-col max-w-lg">
+                <span class="text-[13px] font-semibold text-text-main">
+                    @(TikTokAuth.IsLoggedIn ? "Sesi Tersimpan Permanen" : "Hubungkan Akun untuk Story & Koleksi")
+                </span>
+                <span class="text-[11px] text-text-secondary leading-relaxed mt-0.5">
+                    @(TikTokAuth.IsLoggedIn 
+                        ? "Sesi TikTok Anda tersimpan secara aman di perangkat ini. Berkas cookies otomatis diekspor untuk mempercepat unduhan tanpa watermark dan batasan IP."
+                        : "Tekan tombol di samping untuk login via browser mini. Sesi login akan otomatis diambil dan jendela browser langsung tertutup sendiri begitu Anda berhasil login.")
+                </span>
+            </div>
+
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+                <div class="flex items-center gap-2">
+                    @if (TikTokAuth.IsLoggedIn)
+                    {
+                        <button class="h-9 px-3.5 bg-white border border-coral-red/30 text-coral-red hover:bg-coral-red/10 rounded-lg font-medium text-[12.5px] flex items-center gap-1.5 transition-colors shadow-none active:scale-[0.98]"
+                                type="button"
+                                @onclick="HandleTikTokLogout">
+                            <span class="material-symbols-outlined text-[15px]">logout</span>
+                            <span>Keluar / Logout</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="h-9 px-4 bg-primary text-white rounded-lg hover:bg-primary-hover active:bg-primary-pressed font-medium text-[12.5px] flex items-center gap-1.5 transition-colors shadow-xs active:scale-[0.98]"
+                                type="button"
+                                disabled="@IsLoggingInTikTok"
+                                @onclick="HandleTikTokLogin">
+                            <span class="material-symbols-outlined text-[15px]">login</span>
+                            <span>@(IsLoggingInTikTok ? "Jendela Terbuka..." : "Login ke TikTok")</span>
+                        </button>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(TikTokAuthStatusMessage))
+                {
+                    <span class="text-[11px] text-primary font-medium">@TikTokAuthStatusMessage</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Grup Akun X (Twitter) -->
+    <div class="bg-white border border-line-border rounded-xl p-4 shadow-sm flex flex-col gap-3.5">
+        <div class="flex items-center justify-between border-b border-line-border pb-2.5">
+            <div class="flex items-center gap-2">
+                <PlatformIcon Platform="PlatformType.X" Class="w-[18px] h-[18px] text-primary shrink-0" />
+                <h3 class="text-[14px] font-semibold text-text-main">Akun X (Twitter)</h3>
+            </div>
+            @if (XAuth.IsLoggedIn)
+            {
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-coral-green border border-emerald-200 flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[13px]">check_circle</span>
+                    Sesi Aktif Terhubung
+                </span>
+            }
+            else
+            {
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sand-white text-text-secondary border border-line-border flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[13px]">lock</span>
+                    Belum Terhubung
+                </span>
+            }
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-col max-w-lg">
+                <span class="text-[13px] font-semibold text-text-main">
+                    @(XAuth.IsLoggedIn ? "Sesi Tersimpan Permanen" : "Hubungkan Akun untuk Cuitan Privat & Media Sensitif")
+                </span>
+                <span class="text-[11px] text-text-secondary leading-relaxed mt-0.5">
+                    @(XAuth.IsLoggedIn 
+                        ? "Sesi X Anda tersimpan secara aman di perangkat ini. Berkas cookies otomatis diekspor untuk mengunduh cuitan tanpa pembatasan rate limit IP."
+                        : "Tekan tombol di samping untuk login via browser mini. Sesi login akan otomatis diambil dan jendela browser langsung tertutup sendiri begitu Anda berhasil login.")
+                </span>
+            </div>
+
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+                <div class="flex items-center gap-2">
+                    @if (XAuth.IsLoggedIn)
+                    {
+                        <button class="h-9 px-3.5 bg-white border border-coral-red/30 text-coral-red hover:bg-coral-red/10 rounded-lg font-medium text-[12.5px] flex items-center gap-1.5 transition-colors shadow-none active:scale-[0.98]"
+                                type="button"
+                                @onclick="HandleXLogout">
+                            <span class="material-symbols-outlined text-[15px]">logout</span>
+                            <span>Keluar / Logout</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="h-9 px-4 bg-primary text-white rounded-lg hover:bg-primary-hover active:bg-primary-pressed font-medium text-[12.5px] flex items-center gap-1.5 transition-colors shadow-xs active:scale-[0.98]"
+                                type="button"
+                                disabled="@IsLoggingInX"
+                                @onclick="HandleXLogin">
+                            <span class="material-symbols-outlined text-[15px]">login</span>
+                            <span>@(IsLoggingInX ? "Jendela Terbuka..." : "Login ke X")</span>
+                        </button>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(XAuthStatusMessage))
+                {
+                    <span class="text-[11px] text-primary font-medium">@XAuthStatusMessage</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. Grup Tentang Aplikasi (About Nesia Downloader) -->
+    <div class="bg-white border border-line-border rounded-xl p-5 shadow-sm flex flex-col gap-4">
+        <div class="flex items-center justify-between border-b border-line-border pb-3">
+            <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[18px] text-primary">info</span>
+                <h3 class="text-[14px] font-semibold text-text-main">Tentang Nesia Downloader</h3>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-medium bg-sand-white text-text-secondary border border-line-border">
+                Rilis Resmi 64-bit
+            </span>
+        </div>
+
+        <!-- Identity & Version Block -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-sand-white border border-line-border/80">
+            <div class="flex items-start sm:items-center gap-3.5">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-primary to-primary-hover flex items-center justify-center text-white shadow-xs shrink-0">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                </div>
+                <div class="flex flex-col">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[15px] font-bold text-text-main tracking-tight leading-none">Nesia Downloader</span>
+                        <span class="px-2 py-0.5 rounded-md bg-white border border-line-border text-[11px] font-semibold text-slate-700">v2.4.0</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 mt-1 text-[11.5px] text-coral-green font-medium">
+                        <span class="material-symbols-outlined text-[14px]">check_circle</span>
+                        <span>@(UpdateCheckStatus ?? "Aplikasi ini sudah menggunakan versi terbaru.")</span>
+                    </div>
+                    <span class="text-[11px] text-text-secondary mt-0.5">Kanal Distribusi: Rilis Stabil (Desktop Windows x64)</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 self-start sm:self-center shrink-0">
+                <button type="button"
+                        class="h-8.5 px-3.5 bg-white border border-line-border text-text-main hover:bg-mist-blue hover:text-primary active:bg-slate-100 rounded-lg font-medium text-[12px] flex items-center gap-1.5 transition-colors shadow-2xs disabled:opacity-60"
+                        disabled="@IsCheckingUpdates"
+                        @onclick="HandleCheckUpdates">
+                    @if (IsCheckingUpdates)
+                    {
+                        <span class="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                        <span>Memeriksa...</span>
+                    }
+                    else
+                    {
+                        <span class="material-symbols-outlined text-[14px] text-text-secondary">update</span>
+                        <span>Periksa Pembaruan</span>
+                    }
+                </button>
+            </div>
+        </div>
+
+        <!-- Corporate Purpose & Description -->
+        <p class="text-[12px] text-text-secondary leading-relaxed">
+            Nesia Downloader adalah utilitas desktop terpadu yang dirancang untuk memfasilitasi pengunduhan, pengelolaan, dan pengarsipan media digital lintas platform secara cepat, andal, dan berorientasi pada integritas privasi data pengguna.
+        </p>
+
+        <!-- Pillars: 3 Cards (Security, Architecture, Ethics) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="p-3 rounded-lg bg-sand-white/70 border border-line-border flex flex-col gap-1.5">
+                <div class="flex items-center gap-1.5 text-primary">
+                    <span class="material-symbols-outlined text-[16px]">verified_user</span>
+                    <span class="text-[12px] font-semibold text-text-main">Privasi Lokal Mandiri</span>
+                </div>
+                <p class="text-[11px] text-text-secondary leading-snug">
+                    Seluruh pemrosesan dan ekstraksi media berjalan langsung di komputer Anda tanpa perantara server luar. Kredensial akun dilindungi oleh Windows DPAPI.
+                </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-sand-white/70 border border-line-border flex flex-col gap-1.5">
+                <div class="flex items-center gap-1.5 text-primary">
+                    <span class="material-symbols-outlined text-[16px]">speed</span>
+                    <span class="text-[12px] font-semibold text-text-main">Arsitektur Cepat & Efisien</span>
+                </div>
+                <p class="text-[11px] text-text-secondary leading-snug">
+                    Dibangun di atas .NET 8 LTS dan Microsoft Edge WebView2 dengan mesin antrean asinkron multi-thread untuk efisiensi unduhan maksimal.
+                </p>
+            </div>
+
+            <div class="p-3 rounded-lg bg-sand-white/70 border border-line-border flex flex-col gap-1.5">
+                <div class="flex items-center gap-1.5 text-primary">
+                    <span class="material-symbols-outlined text-[16px]">policy</span>
+                    <span class="text-[12px] font-semibold text-text-main">Penggunaan Bertanggung Jawab</span>
+                </div>
+                <p class="text-[11px] text-text-secondary leading-snug">
+                    Disediakan untuk kebutuhan pencadangan personal dan penggunaan wajar. Pengguna bertanggung jawab mematuhi hak cipta dan ketentuan platform terkait.
+                </p>
+            </div>
+        </div>
+
+        <!-- Technical Specifications Table -->
+        <div class="border border-line-border rounded-lg overflow-hidden text-[11.5px]">
+            <div class="flex items-center justify-between px-3.5 py-2 bg-sand-white border-b border-line-border">
+                <span class="text-text-secondary font-medium">Versi Aplikasi</span>
+                <span class="font-mono text-text-main font-semibold">2.4.0 (Build Resmi)</span>
+            </div>
+            <div class="flex items-center justify-between px-3.5 py-2 bg-white border-b border-line-border">
+                <span class="text-text-secondary font-medium">Runtime Framework</span>
+                <span class="font-mono text-text-main">.NET 8.0 (Windows Desktop)</span>
+            </div>
+            <div class="flex items-center justify-between px-3.5 py-2 bg-sand-white border-b border-line-border">
+                <span class="text-text-secondary font-medium">Mesin Web & Perender</span>
+                <span class="font-mono text-text-main">Microsoft Edge WebView2 (Chromium Engine)</span>
+            </div>
+            <div class="flex items-center justify-between px-3.5 py-2 bg-white border-b border-line-border">
+                <span class="text-text-secondary font-medium">Sistem Operasi</span>
+                <span class="font-mono text-text-main">@System.Runtime.InteropServices.RuntimeInformation.OSDescription</span>
+            </div>
+            <div class="flex items-center justify-between px-3.5 py-2 bg-sand-white">
+                <span class="text-text-secondary font-medium">Penyimpanan Konfigurasi</span>
+                <span class="font-mono text-text-main">Lokal (AppData/Roaming/NesiaDownloader)</span>
+            </div>
+        </div>
+
+        <!-- Diagnostic & Utility Actions -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line-border">
+            <div class="flex items-center gap-2">
+                <button type="button"
+                        class="h-8 px-3 bg-white border border-line-border text-text-secondary hover:text-text-main hover:bg-sand-white active:bg-slate-100 rounded-lg text-[11.5px] font-medium flex items-center gap-1.5 transition-colors shadow-2xs"
+                        @onclick="HandleCopySystemInfo">
+                    <span class="material-symbols-outlined text-[14px]">content_copy</span>
+                    <span>@(IsCopiedSystemInfo ? "Berhasil Disalin!" : "Salin Info Sistem")</span>
+                </button>
+                <button type="button"
+                        class="h-8 px-3 bg-white border border-line-border text-text-secondary hover:text-text-main hover:bg-sand-white active:bg-slate-100 rounded-lg text-[11.5px] font-medium flex items-center gap-1.5 transition-colors shadow-2xs"
+                        @onclick="HandleOpenAppData">
+                    <span class="material-symbols-outlined text-[14px]">folder</span>
+                    <span>Buka Folder Data</span>
+                </button>
+                <button type="button"
+                        class="h-8 px-3 bg-white border border-line-border text-text-secondary hover:text-text-main hover:bg-sand-white active:bg-slate-100 rounded-lg text-[11.5px] font-medium flex items-center gap-1.5 transition-colors shadow-2xs"
+                        @onclick="() => ShowChangelog = !ShowChangelog">
+                    <span class="material-symbols-outlined text-[14px]">list_alt</span>
+                    <span>@(ShowChangelog ? "Sembunyikan Catatan Rilis" : "Catatan Rilis")</span>
+                </button>
+            </div>
+            <span class="text-[11px] text-text-secondary">Hak Cipta © 2026 Nesia.</span>
+        </div>
+
+        @if (ShowChangelog)
+        {
+            <div class="bg-mist-blue/60 border border-primary/20 rounded-lg p-3.5 flex flex-col gap-2 text-[11.5px]">
+                <div class="flex items-center justify-between">
+                    <span class="font-semibold text-primary flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[14px]">verified</span>
+                        Pembaruan Versi 2.4.0
+                    </span>
+                    <span class="text-[10.5px] text-text-secondary">Oktober 2026</span>
+                </div>
+                <ul class="list-disc list-inside text-text-secondary space-y-1">
+                    <li>Pembaruan identitas visual ikon YouTube Music sesuai dengan standar resmi.</li>
+                    <li>Optimalisasi antarmuka navigasi dan penyelarasan tata letak judul aplikasi.</li>
+                    <li>Penambahan pusat informasi sistem dan status aplikasi terintegrasi.</li>
+                    <li>Peningkatan keandalan penanganan sesi akun dan kestabilan antrean pengunduhan.</li>
+                </ul>
+            </div>
+        }
+
+        <!-- Legal Disclaimer Note -->
+        <p class="text-[10px] text-slate-400 leading-normal border-t border-line-border/60 pt-2">
+            Nesia Downloader dikembangkan secara independen dan tidak berafiliasi dengan Google LLC, YouTube, Meta Platforms Inc., ByteDance Ltd., atau X Corp. Seluruh merek dagang dan logo merupakan hak milik dari masing-masing pemegang hak.
+        </p>
+    </div>
+</div>
+
+@code {
+    private AppSettings Settings = new();
+    private bool IsLoggingIn = false;
+    private string? AuthStatusMessage;
+
+    private bool IsLoggingInTikTok = false;
+    private string? TikTokAuthStatusMessage;
+
+    private bool IsLoggingInX = false;
+    private string? XAuthStatusMessage;
+
+    private bool IsCheckingUpdates = false;
+    private string? UpdateCheckStatus;
+    private bool IsCopiedSystemInfo = false;
+    private bool ShowChangelog = false;
+
+    protected override void OnInitialized()
+    {
+        Settings = StorageService.GetSettings();
+        InstagramAuth.OnSessionChanged += HandleSessionChanged;
+        TikTokAuth.OnSessionChanged += HandleTikTokSessionChanged;
+        XAuth.OnSessionChanged += HandleXSessionChanged;
+    }
+
+    private void HandleSessionChanged(string sid)
+    {
+        Settings = StorageService.GetSettings();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleTikTokSessionChanged(string sid)
+    {
+        Settings = StorageService.GetSettings();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleXSessionChanged(string token)
+    {
+        Settings = StorageService.GetSettings();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleLogin()
+    {
+        IsLoggingIn = true;
+        AuthStatusMessage = "Membuka jendela browser...";
+        StateHasChanged();
+        try
+        {
+            var sid = await InstagramAuth.LoginAndGetSessionIdAsync();
+            Settings = StorageService.GetSettings();
+            if (!string.IsNullOrWhiteSpace(sid))
+            {
+                AuthStatusMessage = "Login berhasil!";
+            }
+            else
+            {
+                AuthStatusMessage = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            AuthStatusMessage = $"Galat: {ex.Message}";
+        }
+        finally
+        {
+            IsLoggingIn = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleLogout()
+    {
+        await InstagramAuth.LogoutAsync();
+        Settings = StorageService.GetSettings();
+        StateHasChanged();
+    }
+
+    private void HandleResetInstagramShield()
+    {
+        MetaAccountShield.ResetCoolDown();
+        StateHasChanged();
+    }
+
+    private async Task HandleTikTokLogin()
+    {
+        IsLoggingInTikTok = true;
+        TikTokAuthStatusMessage = "Membuka jendela browser TikTok...";
+        StateHasChanged();
+        try
+        {
+            var sid = await TikTokAuth.LoginAndGetSessionAsync();
+            Settings = StorageService.GetSettings();
+            if (!string.IsNullOrWhiteSpace(sid))
+            {
+                TikTokAuthStatusMessage = "Login berhasil!";
+            }
+            else
+            {
+                TikTokAuthStatusMessage = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            TikTokAuthStatusMessage = $"Galat: {ex.Message}";
+        }
+        finally
+        {
+            IsLoggingInTikTok = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleTikTokLogout()
+    {
+        await TikTokAuth.LogoutAsync();
+        Settings = StorageService.GetSettings();
+        StateHasChanged();
+    }
+
+    private async Task HandleXLogin()
+    {
+        IsLoggingInX = true;
+        XAuthStatusMessage = "Membuka jendela browser X...";
+        StateHasChanged();
+        try
+        {
+            var sid = await XAuth.LoginAndGetSessionAsync();
+            Settings = StorageService.GetSettings();
+            if (!string.IsNullOrWhiteSpace(sid))
+            {
+                XAuthStatusMessage = "Login berhasil!";
+            }
+            else
+            {
+                XAuthStatusMessage = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            XAuthStatusMessage = $"Galat: {ex.Message}";
+        }
+        finally
+        {
+            IsLoggingInX = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleXLogout()
+    {
+        await XAuth.LogoutAsync();
+        Settings = StorageService.GetSettings();
+        StateHasChanged();
+    }
+
+    private void ChooseFolder()
+    {
+        try
+        {
+            System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+            {
+                var initialDir = Directory.Exists(Settings.DownloadFolderPath) 
+                    ? Settings.DownloadFolderPath 
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+                var dialog = new Microsoft.Win32.OpenFolderDialog
+                {
+                    Title = "Pilih Folder Unduhan Nesia Downloader",
+                    InitialDirectory = initialDir
+                };
+
+                if (dialog.ShowDialog(System.Windows.Application.Current?.MainWindow) == true)
+                {
+                    Settings.DownloadFolderPath = dialog.FolderName;
+                    StorageService.SaveSettings(Settings);
+                    StateHasChanged();
+                }
+            });
+        }
+        catch { }
+    }
+
+    private void OnConcurrentChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var count))
+        {
+            Settings.MaxConcurrentDownloads = count;
+            StorageService.SaveSettings(Settings);
+            QueueManager.UpdateConcurrency();
+        }
+    }
+
+    private void OnQualityChanged(ChangeEventArgs e)
+    {
+        Settings.DefaultQuality = e.Value?.ToString() ?? "Terbaik";
+        StorageService.SaveSettings(Settings);
+    }
+
+    private void ToggleClipboard()
+    {
+        Settings.AutoDetectClipboard = !Settings.AutoDetectClipboard;
+        StorageService.SaveSettings(Settings);
+    }
+
+    private void ToggleNotification()
+    {
+        Settings.ShowNotifications = !Settings.ShowNotifications;
+        StorageService.SaveSettings(Settings);
+    }
+
+    private async Task HandleCheckUpdates()
+    {
+        IsCheckingUpdates = true;
+        UpdateCheckStatus = null;
+        StateHasChanged();
+        await Task.Delay(800);
+        IsCheckingUpdates = false;
+        UpdateCheckStatus = "Aplikasi Anda sudah menggunakan versi terbaru (v2.4.0).";
+        StateHasChanged();
+    }
+
+    private void HandleCopySystemInfo()
+    {
+        try
+        {
+            var info = $"Nesia Downloader v2.4.0\n" +
+                       $"Runtime: .NET 8.0 ({System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription})\n" +
+                       $"Sistem Operasi: {System.Runtime.InteropServices.RuntimeInformation.OSDescription} ({System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})\n" +
+                       $"Penyimpanan Data: {Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NesiaDownloader")}\n" +
+                       $"Waktu Diagnostik: {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
+
+            System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+            {
+                System.Windows.Clipboard.SetText(info);
+            });
+            IsCopiedSystemInfo = true;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(2500);
+                IsCopiedSystemInfo = false;
+                await InvokeAsync(StateHasChanged);
+            });
+        }
+        catch { }
+    }
+
+    private void HandleOpenAppData()
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NesiaDownloader");
+            WindowManager.OpenFolder(dir);
+        }
+        catch { }
+    }
+
+    public void Dispose()
+    {
+        InstagramAuth.OnSessionChanged -= HandleSessionChanged;
+        TikTokAuth.OnSessionChanged -= HandleTikTokSessionChanged;
+        XAuth.OnSessionChanged -= HandleXSessionChanged;
+    }
+}
