@@ -6,7 +6,7 @@
 
 #define MyAppName "Nesia Downloader"
 #define MyAppPublisher "Nesia"
-#define MyAppVersion "2.4.0"
+#define MyAppVersion "3.0.0"
 #define MyAppExeName "NesiaDownloader.exe"
 #define MyAppIconName "app.ico"
 #define MyAppId "{{7A65B660-6B8E-4A73-BE94-0E39F0B86721}}"
@@ -59,7 +59,7 @@ Name: "startupicon"; Description: "{cm:CreateStartupIcon}"; GroupDescription: "{
 Source: "..\publish\win-x64\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\publish\win-x64\{#MyAppIconName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\publish\win-x64\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\publish\win-x64\wwwroot\*"; DestDir: "{app}\wwwroot"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\win-x64\WebUI\*"; DestDir: "{app}\WebUI"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 ; Start Menu Shortcut with Official Nesia Downloader Icon

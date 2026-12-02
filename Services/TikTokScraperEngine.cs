@@ -14,6 +14,14 @@ public interface ITikTokScraperEngine
     Task<MediaMetadata?> ExtractMetadataAsync(string url, CancellationToken ct = default);
     Task<string> ResolveShortUrlAsync(string url, CancellationToken ct = default);
     Task<TikTokProfileMetadata> ExtractProfileAsync(string urlOrUsername, string? sessionId = null, CancellationToken ct = default);
+    Task<(List<ProfileMediaItem> Items, string NextCursor, bool HasMore)> LoadMoreProfileItemsAsync(
+        string urlOrUsername,
+        string? secUid,
+        string? nextCursor,
+        int startIndex,
+        int count = 30,
+        string? sessionId = null,
+        CancellationToken ct = default);
     IAsyncEnumerable<ProfileMediaItem> StreamProfileItemsAsync(string urlOrUsername, int startIndex, string? secUid = null, string? sessionId = null, int? maxCount = null, CancellationToken ct = default);
     Task<List<ProfileMediaItem>> FetchStoriesAsync(string username, string authorId, string? sessionId = null, CancellationToken ct = default);
 }
@@ -104,6 +112,28 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
         bool isPhotoUrl = cleanUrl.Contains("/photo/", StringComparison.OrdinalIgnoreCase);
         bool isStoryUrl = cleanUrl.Contains("/story/", StringComparison.OrdinalIgnoreCase);
 
+        // 1.5. Warm WebView2 Worker fast path when TikTok account is logged in (authentic Chromium runtime + TikTokAccountShield)
+        if (TikTokAuthService.HasActiveWebViewSession())
+        {
+            try
+            {
+                var warmJson = await TikTokAuthService.ExtractPostInBrowserJsAsync(cleanUrl, ct);
+                var warmMeta = ParseWarmPostJson(warmJson, cleanUrl);
+                if (warmMeta != null && (!string.IsNullOrEmpty(warmMeta.ThumbnailUrl) || warmMeta.DirectDownloadUrls.Count > 0))
+                {
+                    return warmMeta;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[TikTokScraperEngine] WarmWorker post note: {ex.Message}");
+            }
+        }
+
         // 2. Coba direct in-process Web Scraping (paling cepat: ~200-350ms)
         try
         {
@@ -142,7 +172,8 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
 
     private static async Task<MediaMetadata?> ExtractViaDirectWebAsync(string url, bool isPhotoUrl, bool isStoryUrl, CancellationToken ct)
     {
-        var cookieHeader = GetCleanCookieString();
+        // Safe Anti-Detection: Never transmit WebView2 account cookies via raw .NET SocketsHttpHandler
+        var cookieHeader = TikTokAuthService.HasActiveWebViewSession() ? string.Empty : GetCleanCookieString();
 
         var uas = new[]
         {
@@ -215,7 +246,7 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
             if (vdetail.TryGetProperty("statusMsg", out var smProp) && smProp.GetString() == "status_self_see" ||
                 (isStoryUrl && vdetail.TryGetProperty("statusCode", out var scProp) && scProp.GetInt32() == 10204))
             {
-                throw new InvalidOperationException("Tautan ini merupakan TikTok Story (privat/24 jam). TikTok melarang pengunduhan langsung tautan Story dari luar aplikasi demi privasi pengguna.");
+                throw new InvalidOperationException("This link is a private or 24-hour TikTok Story. Sign in to TikTok in Settings -> Accounts to access Stories.");
             }
 
             if (!vdetail.TryGetProperty("itemInfo", out var itemInfo)) return null;
@@ -244,7 +275,7 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
             if (vdetail.TryGetProperty("statusMsg", out var smProp) && smProp.GetString() == "status_self_see" ||
                 (isStoryUrl && vdetail.TryGetProperty("statusCode", out var scProp) && scProp.GetInt32() == 10204))
             {
-                throw new InvalidOperationException("Tautan ini merupakan TikTok Story (privat/24 jam). TikTok melarang pengunduhan langsung tautan Story dari luar aplikasi demi privasi pengguna.");
+                throw new InvalidOperationException("This link is a private or 24-hour TikTok Story. Sign in to TikTok in Settings -> Accounts to access Stories.");
             }
 
             if (!vdetail.TryGetProperty("itemInfo", out var itemInfo)) return null;
@@ -367,7 +398,7 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
 
         var title = !string.IsNullOrWhiteSpace(desc) 
             ? desc 
-            : (isCarousel ? $"Carousel ({carouselItems.Count} Item)" : (isPhoto ? "Foto TikTok" : "Video TikTok"));
+            : (isCarousel ? $"Carousel ({carouselItems.Count} Files)" : (isPhoto ? "TikTok Photo" : "TikTok Video"));
 
         var meta = new MediaMetadata
         {
@@ -379,9 +410,9 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
             ContentType = contentType,
             IsCarousel = isCarousel,
             CarouselItems = carouselItems,
-            DirectDownloadUrls = isVideo ? directDownloadUrls : directDownloadUrls,
+            DirectDownloadUrls = directDownloadUrls,
             SelectedFormat = isVideo ? "Video" : "Foto",
-            SelectedQuality = isVideo ? "1080p (Terbaik)" : "Terbaik (Resolusi Asli)",
+            SelectedQuality = isVideo ? "HD MP4" : "Original Quality",
             WithoutWatermark = true,
             AudioUrl = audioUrl,
             RawJson = itemStruct.GetRawText()
@@ -389,13 +420,13 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
 
         if (isVideo)
         {
-            meta.AvailableOptions.Add(new MediaOption { Id = "1080p", Label = "1080p (Terbaik)", Resolution = "1080p" });
-            meta.AvailableOptions.Add(new MediaOption { Id = "720p", Label = "720p (Sedang)", Resolution = "720p" });
+            meta.AvailableOptions.Add(new MediaOption { Id = "1080p", Label = "HD MP4", Resolution = "1080p" });
+            meta.AvailableOptions.Add(new MediaOption { Id = "720p", Label = "Standard (720p)", Resolution = "720p" });
         }
         else
         {
-            meta.AvailableOptions.Add(new MediaOption { Id = "best", Label = "Terbaik (Resolusi Asli)", Resolution = "Original" });
-            meta.AvailableOptions.Add(new MediaOption { Id = "medium", Label = "Sedang", Resolution = "Medium" });
+            meta.AvailableOptions.Add(new MediaOption { Id = "best", Label = "Original Quality", Resolution = "Original" });
+            meta.AvailableOptions.Add(new MediaOption { Id = "medium", Label = "Standard", Resolution = "Medium" });
         }
 
         if (!string.IsNullOrWhiteSpace(audioUrl))
@@ -403,7 +434,7 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
             meta.AvailableOptions.Add(new MediaOption 
             { 
                 Id = "audio", 
-                Label = "Audio Asli (MP3/AAC)", 
+                Label = "Audio Only (MP3)", 
                 Extension = "mp3", 
                 IsAudioOnly = true 
             });
@@ -456,7 +487,7 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
         var author = !string.IsNullOrWhiteSpace(uniqueId) ? $"@{uniqueId}" : nickname;
 
         var title = d.TryGetProperty("title", out var tp) ? tp.GetString()?.Trim() ?? "" : "";
-        if (string.IsNullOrWhiteSpace(title)) title = $"TikTok oleh {author}";
+        if (string.IsNullOrWhiteSpace(title)) title = $"TikTok by {author}";
 
         var images = new List<string>();
         if (d.TryGetProperty("images", out var imgArr) && imgArr.ValueKind == JsonValueKind.Array)
@@ -527,7 +558,7 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
             CarouselItems = carouselItems,
             DirectDownloadUrls = downloadUrls,
             SelectedFormat = isVideo ? "Video" : "Foto",
-            SelectedQuality = isVideo ? "1080p (Terbaik)" : "Terbaik (Resolusi Asli)",
+            SelectedQuality = isVideo ? "HD MP4" : "Original Quality",
             WithoutWatermark = true,
             AudioUrl = audioUrl,
             RawJson = json
@@ -535,13 +566,13 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
 
         if (isVideo)
         {
-            meta.AvailableOptions.Add(new MediaOption { Id = "1080p", Label = "1080p (Terbaik)", Resolution = "1080p" });
-            meta.AvailableOptions.Add(new MediaOption { Id = "720p", Label = "720p (Sedang)", Resolution = "720p" });
+            meta.AvailableOptions.Add(new MediaOption { Id = "1080p", Label = "HD MP4", Resolution = "1080p" });
+            meta.AvailableOptions.Add(new MediaOption { Id = "720p", Label = "Standard (720p)", Resolution = "720p" });
         }
         else
         {
-            meta.AvailableOptions.Add(new MediaOption { Id = "best", Label = "Terbaik (Resolusi Asli)", Resolution = "Original" });
-            meta.AvailableOptions.Add(new MediaOption { Id = "medium", Label = "Sedang", Resolution = "Medium" });
+            meta.AvailableOptions.Add(new MediaOption { Id = "best", Label = "Original Quality", Resolution = "Original" });
+            meta.AvailableOptions.Add(new MediaOption { Id = "medium", Label = "Standard", Resolution = "Medium" });
         }
 
         if (!string.IsNullOrWhiteSpace(audioUrl))
@@ -549,7 +580,7 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
             meta.AvailableOptions.Add(new MediaOption
             {
                 Id = "audio",
-                Label = "Audio Asli (MP3/AAC)",
+                Label = "Audio Only (MP3)",
                 Extension = "mp3",
                 IsAudioOnly = true
             });
@@ -575,7 +606,31 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
         var username = ExtractUsername(urlOrUsername);
         if (string.IsNullOrWhiteSpace(username))
         {
-            throw new ArgumentException("Username TikTok tidak valid.", nameof(urlOrUsername));
+            throw new ArgumentException("Invalid TikTok username.", nameof(urlOrUsername));
+        }
+
+        // 0. PRIMARY FAST PATH: Persistent Warm WebView2 Worker when logged in (authentic Chromium runtime + direct MP4/carousel URLs + TikTokAccountShield)
+        bool hasWebViewSession = TikTokAuthService.HasActiveWebViewSession();
+        if (hasWebViewSession)
+        {
+            try
+            {
+                var warmJson = await TikTokAuthService.ExtractProfileInBrowserJsAsync(username, ct);
+                var warmProfile = ParseWarmProfileJson(warmJson);
+                if (warmProfile != null && (warmProfile.Items.Count > 0 || warmProfile.IsPrivate))
+                {
+                    Console.WriteLine($"[TikTokScraperEngine] WarmWorker extracted @{warmProfile.Username}: {warmProfile.Items.Count} items (hasMore={warmProfile.HasMore})");
+                    return warmProfile;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[TikTokScraperEngine] WarmWorker profile notice: {ex.Message}");
+            }
         }
 
         var profile = new TikTokProfileMetadata
@@ -584,16 +639,17 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
             Nickname = username
         };
         string authorId = "";
-        var cookieStr = GetCleanCookieString(sessionId);
+        // Safe Anti-Detection: Never send WebView2 session cookies through raw .NET HttpClient
+        var cookieStr = hasWebViewSession ? string.Empty : GetCleanCookieString(sessionId);
 
-        // 1. Ambil info profil detail dari HTML Universal Data via Mobile UA
+        // 1. Fetch public profile metadata via HTML Universal Data
         try
         {
             var profileUrl = $"https://www.tiktok.com/@{username}";
             using var req = new HttpRequestMessage(HttpMethod.Get, profileUrl);
             req.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36");
             req.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8");
-            req.Headers.TryAddWithoutValidation("Accept-Language", "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7");
+            req.Headers.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
             req.Headers.TryAddWithoutValidation("Sec-Fetch-Dest", "document");
             req.Headers.TryAddWithoutValidation("Sec-Fetch-Mode", "navigate");
             req.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "none");
@@ -677,25 +733,11 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
             Console.WriteLine($"[TikTokScraperEngine] Fetch profile HTML note: {ex.Message}");
         }
 
-        // 2. Ambil story aktif jika authorId tersedia dan terdapat cookies/sesi
-        if (!string.IsNullOrWhiteSpace(authorId))
-        {
-            try
-            {
-                var stories = await FetchStoriesAsync(profile.Username, authorId, sessionId, ct);
-                if (stories.Count > 0)
-                {
-                    profile.Items.AddRange(stories);
-                    profile.HasStoriesOrPinnedAccess = true;
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[TikTokScraperEngine] Fetch stories note: {ex.Message}");
-            }
-        }
+        profile.AuthorId = authorId;
+        // SAFE ANTI-DETECTION: Stories are fetched strictly ON-DEMAND when user opens the Stories tab.
+        profile.StoriesLoaded = false;
 
-        // 3. Ambil batch awal postingan media (35 post) via standalone yt-dlp flat playlist stream
+        // 2. Fallback initial feed batch (35 posts) via standalone yt-dlp flat playlist stream
         try
         {
             int batchLimit = 35;
@@ -725,12 +767,65 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
         var feedItemCount = profile.Items.Count(i => i.Category != ProfileMediaCategory.Story);
         profile.HasMore = feedItemCount >= 35 && (profile.VideoCount == 0 || feedItemCount < profile.VideoCount);
 
-        if (!string.IsNullOrWhiteSpace(sessionId) || !string.IsNullOrWhiteSpace(cookieStr))
+        if (hasWebViewSession || !string.IsNullOrWhiteSpace(sessionId) || !string.IsNullOrWhiteSpace(cookieStr))
         {
             profile.HasStoriesOrPinnedAccess = true;
         }
 
         return profile;
+    }
+
+    public async Task<(List<ProfileMediaItem> Items, string NextCursor, bool HasMore)> LoadMoreProfileItemsAsync(
+        string urlOrUsername,
+        string? secUid,
+        string? nextCursor,
+        int startIndex,
+        int count = 30,
+        string? sessionId = null,
+        CancellationToken ct = default)
+    {
+        var username = ExtractUsername(urlOrUsername);
+        if (string.IsNullOrWhiteSpace(username))
+            return ([], string.Empty, false);
+
+        if (!string.IsNullOrWhiteSpace(nextCursor) &&
+            !string.IsNullOrWhiteSpace(secUid) &&
+            TikTokAuthService.HasActiveWebViewSession())
+        {
+            var warmJson = await TikTokAuthService.LoadMoreProfileFeedInBrowserAsync(username, secUid, nextCursor, count, ct);
+            if (!string.IsNullOrWhiteSpace(warmJson))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(warmJson);
+                    var root = doc.RootElement;
+                    var parsedItems = new List<ProfileMediaItem>();
+                    if (root.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var el in itemsEl.EnumerateArray())
+                        {
+                            var it = ParseWarmItemElement(el);
+                            if (it != null) parsedItems.Add(it);
+                        }
+                    }
+                    var newCursor = root.TryGetProperty("next_cursor", out var ncProp) ? ncProp.GetString() ?? string.Empty : string.Empty;
+                    var hasMore = root.TryGetProperty("has_more", out var hmProp) && hmProp.GetBoolean();
+                    if (parsedItems.Count > 0)
+                    {
+                        return (parsedItems, newCursor, hasMore && !string.IsNullOrWhiteSpace(newCursor));
+                    }
+                }
+                catch { }
+            }
+        }
+
+        var fallbackItems = new List<ProfileMediaItem>();
+        await foreach (var item in StreamProfileItemsAsync(username, startIndex, secUid, sessionId, count, ct))
+        {
+            fallbackItems.Add(item);
+        }
+
+        return (fallbackItems, string.Empty, fallbackItems.Count >= count);
     }
 
     public async Task<List<ProfileMediaItem>> FetchStoriesAsync(
@@ -741,6 +836,35 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
     {
         var stories = new List<ProfileMediaItem>();
         var seenIds = new HashSet<string>();
+
+        if (TikTokAuthService.HasActiveWebViewSession() && !string.IsNullOrWhiteSpace(authorId))
+        {
+            var warmJson = await TikTokAuthService.FetchStoriesInBrowserJsAsync(username, authorId, ct);
+            if (!string.IsNullOrWhiteSpace(warmJson))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(warmJson);
+                    if (doc.RootElement.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var el in itemsEl.EnumerateArray())
+                        {
+                            var it = ParseWarmItemElement(el);
+                            if (it != null && seenIds.Add(it.Id))
+                            {
+                                it.Category = ProfileMediaCategory.Story;
+                                stories.Add(it);
+                            }
+                        }
+                    }
+                    return stories;
+                }
+                catch { }
+            }
+            // Do not leak WebView2 cookies via raw .NET HttpClient
+            return stories;
+        }
+
         var cookieStr = GetCleanCookieString(sessionId);
 
         var baseParams = new Dictionary<string, string>
@@ -908,7 +1032,7 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
         {
             sDesc = postDate.HasValue 
                 ? $"Story · {postDate.Value:dd MMM HH:mm}" 
-                : "Story TikTok";
+                : "TikTok Story";
         }
 
         bool isImageStory = sItem.TryGetProperty("imagePost", out var imgPost);
@@ -1110,11 +1234,11 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
         }
         else if (isPhotomode && entry.TryGetProperty("track", out var trProp) && !string.IsNullOrWhiteSpace(trProp.GetString()))
         {
-            title = $"Foto Slide · Musik: {trProp.GetString()!.Trim()}";
+            title = $"Photo Slide · {trProp.GetString()!.Trim()}";
         }
         else
         {
-            title = $"Postingan #{idx}";
+            title = $"Post #{idx}";
         }
 
         DateTime? postDate = null;
@@ -1183,5 +1307,200 @@ public sealed class TikTokScraperEngine : ITikTokScraperEngine
         }
 
         return string.Join("; ", dict.Select(kv => $"{kv.Key}={kv.Value}"));
+    }
+
+    private static TikTokProfileMetadata? ParseWarmProfileJson(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("success", out var sProp) || !sProp.GetBoolean())
+                return null;
+            if (!root.TryGetProperty("profile", out var pEl) || pEl.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var profile = new TikTokProfileMetadata
+            {
+                Username = pEl.TryGetProperty("username", out var u) ? u.GetString() ?? "" : "",
+                Nickname = pEl.TryGetProperty("nickname", out var n) ? n.GetString() ?? "" : "",
+                Biography = pEl.TryGetProperty("biography", out var b) ? b.GetString() ?? "" : "",
+                AvatarUrl = pEl.TryGetProperty("avatar_url", out var a) ? a.GetString() ?? "" : "",
+                SecUid = pEl.TryGetProperty("sec_uid", out var su) ? su.GetString() ?? "" : "",
+                AuthorId = pEl.TryGetProperty("author_id", out var aid) ? aid.GetString() ?? "" : "",
+                FollowersCount = pEl.TryGetProperty("followers_count", out var fc) && fc.TryGetInt64(out var fcVal) ? fcVal : 0,
+                FollowingCount = pEl.TryGetProperty("following_count", out var fgc) && fgc.TryGetInt64(out var fgcVal) ? fgcVal : 0,
+                LikesCount = pEl.TryGetProperty("likes_count", out var lc) && lc.TryGetInt64(out var lcVal) ? lcVal : 0,
+                VideoCount = pEl.TryGetProperty("video_count", out var vc) && vc.TryGetInt32(out var vcVal) ? vcVal : 0,
+                IsVerified = pEl.TryGetProperty("is_verified", out var iv) && iv.GetBoolean(),
+                IsPrivate = pEl.TryGetProperty("is_private", out var ip) && ip.GetBoolean(),
+                HasStoriesOrPinnedAccess = pEl.TryGetProperty("has_session", out var hs) && hs.GetBoolean(),
+                StoriesLoaded = false,
+                NextCursor = pEl.TryGetProperty("next_cursor", out var nc) ? nc.GetString() ?? "" : "",
+                HasMore = pEl.TryGetProperty("has_more", out var hm) && hm.GetBoolean()
+            };
+
+            if (pEl.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in itemsEl.EnumerateArray())
+                {
+                    var item = ParseWarmItemElement(el);
+                    if (item != null) profile.Items.Add(item);
+                }
+            }
+
+            return profile;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static MediaMetadata? ParseWarmPostJson(string? rawJson, string url)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("success", out var sProp) || !sProp.GetBoolean())
+                return null;
+            if (!root.TryGetProperty("item", out var el) || el.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var parsed = ParseWarmItemElement(el);
+            if (parsed == null) return null;
+
+            var author = el.TryGetProperty("author", out var aProp) && !string.IsNullOrWhiteSpace(aProp.GetString())
+                ? aProp.GetString()!
+                : "@tiktok";
+            var audioUrl = el.TryGetProperty("audio_url", out var auProp) ? auProp.GetString() : null;
+
+            var directUrls = new List<string>();
+            var carouselItems = new List<CarouselMediaItem>();
+            bool isVideo = parsed.IsVideo;
+            bool isCarousel = parsed.IsCarousel && parsed.CarouselUrls.Count > 1;
+
+            if (!isVideo && parsed.CarouselUrls.Count > 0)
+            {
+                int idx = 1;
+                foreach (var imgUrl in parsed.CarouselUrls)
+                {
+                    directUrls.Add(imgUrl);
+                    carouselItems.Add(new CarouselMediaItem
+                    {
+                        Index = idx++,
+                        ThumbnailUrl = imgUrl,
+                        MediaUrl = imgUrl,
+                        IsVideo = false,
+                        IsSelected = true
+                    });
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(parsed.MediaUrl))
+            {
+                directUrls.Add(parsed.MediaUrl);
+            }
+
+            var meta = new MediaMetadata
+            {
+                Url = url,
+                Platform = PlatformType.TikTok,
+                Title = parsed.Title,
+                Author = author,
+                ThumbnailUrl = parsed.ThumbnailUrl,
+                ContentType = isVideo ? "Video" : (isCarousel ? "Carousel" : "Foto"),
+                IsCarousel = isCarousel,
+                CarouselItems = carouselItems,
+                DirectDownloadUrls = directUrls,
+                SelectedFormat = isVideo ? "Video" : "Foto",
+                SelectedQuality = isVideo ? "HD MP4" : "Original Quality",
+                WithoutWatermark = true,
+                AudioUrl = string.IsNullOrWhiteSpace(audioUrl) ? null : audioUrl
+            };
+
+            if (isVideo)
+            {
+                meta.AvailableOptions.Add(new MediaOption { Id = "1080p", Label = "HD MP4", Resolution = "1080p" });
+                meta.AvailableOptions.Add(new MediaOption { Id = "720p", Label = "Standard (720p)", Resolution = "720p" });
+            }
+            else
+            {
+                meta.AvailableOptions.Add(new MediaOption { Id = "best", Label = "Original Quality", Resolution = "Original" });
+                meta.AvailableOptions.Add(new MediaOption { Id = "medium", Label = "Standard", Resolution = "Medium" });
+            }
+
+            if (!string.IsNullOrWhiteSpace(meta.AudioUrl))
+            {
+                meta.AvailableOptions.Add(new MediaOption
+                {
+                    Id = "audio",
+                    Label = "Audio Only (MP3)",
+                    Extension = "mp3",
+                    IsAudioOnly = true
+                });
+            }
+
+            return meta;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static ProfileMediaItem? ParseWarmItemElement(JsonElement el)
+    {
+        var id = el.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "" : "";
+        if (string.IsNullOrWhiteSpace(id)) return null;
+
+        var catStr = el.TryGetProperty("category", out var cProp) ? cProp.GetString() ?? "Reels" : "Reels";
+        var category = catStr switch
+        {
+            "Foto" => ProfileMediaCategory.Foto,
+            "Story" => ProfileMediaCategory.Story,
+            "Highlight" => ProfileMediaCategory.Highlight,
+            _ => ProfileMediaCategory.Reels
+        };
+
+        DateTime? dt = null;
+        if (el.TryGetProperty("date", out var dProp) && DateTime.TryParse(dProp.GetString(), out var parsedDate))
+        {
+            dt = parsedDate;
+        }
+
+        var carouselUrls = new List<string>();
+        if (el.TryGetProperty("carousel_urls", out var cuProp) && cuProp.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var u in cuProp.EnumerateArray())
+            {
+                var s = u.GetString();
+                if (!string.IsNullOrWhiteSpace(s)) carouselUrls.Add(s);
+            }
+        }
+
+        var isVideo = el.TryGetProperty("is_video", out var vProp) && vProp.GetBoolean();
+        var isCarousel = el.TryGetProperty("is_carousel", out var icProp) && icProp.GetBoolean();
+        var count = el.TryGetProperty("carousel_count", out var ccProp) && ccProp.TryGetInt32(out var ccVal)
+            ? Math.Max(1, ccVal)
+            : Math.Max(1, carouselUrls.Count);
+
+        return new ProfileMediaItem
+        {
+            Id = id,
+            Shortcode = el.TryGetProperty("shortcode", out var scProp) ? scProp.GetString() ?? id : id,
+            Title = el.TryGetProperty("title", out var tProp) ? tProp.GetString() ?? "" : "",
+            ThumbnailUrl = el.TryGetProperty("thumbnail_url", out var thProp) ? thProp.GetString() ?? "" : "",
+            MediaUrl = el.TryGetProperty("media_url", out var mProp) ? mProp.GetString() ?? "" : "",
+            Category = category,
+            IsVideo = isVideo,
+            IsCarousel = isCarousel,
+            CarouselCount = count,
+            CarouselUrls = carouselUrls,
+            CreatedAt = dt,
+            IsSelected = false
+        };
     }
 }

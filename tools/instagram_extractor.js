@@ -793,7 +793,7 @@ var InstagramExtractor = (function() {
             } else if (node.edge_media_to_caption && node.edge_media_to_caption.edges && node.edge_media_to_caption.edges.length > 0) {
                 cap = node.edge_media_to_caption.edges[0].node.text || "";
             }
-            var title = cap ? cap.split("\n")[0].substring(0, 80) : ("Postingan " + defaultIndex);
+            var title = cap ? cap.split("\n")[0].substring(0, 80) : ("Post " + defaultIndex);
 
             var cMedia = node.carousel_media || [];
             var isCar = (cMedia.length > 1) || (node.media_type === 8) || (node.__typename === "GraphSidecar");
@@ -1561,6 +1561,9 @@ var InstagramExtractor = (function() {
                 }
             }
 
+            profileData.user_id = userId || "";
+            profileData.next_cursor = (tokens && tokens.end_cursor && hasSession) ? String(tokens.end_cursor) : "";
+            profileData.has_more = Boolean(hasSession && tokens && tokens.has_next_page && tokens.end_cursor);
             profileData.items = items;
             profileData.posts_count = profileData.posts_count > 0 ? profileData.posts_count : items.length;
 
@@ -1568,6 +1571,55 @@ var InstagramExtractor = (function() {
                 success: true,
                 profile: profileData,
                 items: items
+            });
+        },
+
+        loadMoreProfile: function(target, userId, cursor, sessionId, count) {
+            var username = cleanUsername(target);
+            if (!username || !cursor || !sessionId || sessionId.trim().length <= 5) {
+                return JSON.stringify({ success: true, items: [], next_cursor: "", has_more: false });
+            }
+            var items = [];
+            var seenIds = {};
+            var batchCount = count || 33;
+            var headers = createHeaders(sessionId, "https://www.instagram.com/" + username + "/");
+            var newCursor = "";
+            var hasMore = false;
+            try {
+                var urls = [];
+                if (userId && /^\d+$/.test(String(userId))) {
+                    urls.push("https://www.instagram.com/api/v1/feed/user/" + encodeURIComponent(String(userId)) + "/?count=" + batchCount + "&max_id=" + encodeURIComponent(cursor));
+                }
+                urls.push("https://www.instagram.com/api/v1/feed/user/" + encodeURIComponent(username) + "/username/?count=" + batchCount + "&max_id=" + encodeURIComponent(cursor));
+                for (var ui = 0; ui < urls.length; ui++) {
+                    var res = fetch(urls[ui], { headers: headers });
+                    if (res && res.status === 200 && res.body) {
+                        var raw = res.body;
+                        if (raw.indexOf("for (;;);") === 0) raw = raw.substring(9);
+                        if (raw.indexOf("{") === 0) {
+                            var data = JSON.parse(raw);
+                            var fItems = data.items || [];
+                            for (var i = 0; i < fItems.length; i++) {
+                                var itm = parseNodeToItem(fItems[i], i + 1);
+                                if (itm && !seenIds[itm.id]) {
+                                    seenIds[itm.id] = true;
+                                    items.push(itm);
+                                }
+                            }
+                            newCursor = data.next_max_id ? String(data.next_max_id) : "";
+                            hasMore = Boolean(data.more_available && newCursor && newCursor !== cursor);
+                            break;
+                        }
+                    }
+                }
+            } catch (ex) {
+                log("[JsExtractor] loadMoreProfile err: " + ex);
+            }
+            return JSON.stringify({
+                success: true,
+                items: items,
+                next_cursor: newCursor,
+                has_more: hasMore
             });
         },
 
@@ -1938,6 +1990,144 @@ var InstagramExtractor = (function() {
                 } catch (apiEx) {
                     log("[JsExtractor] media/info notice: " + apiEx);
                 }
+            }
+
+            // 2.5. Engine HTML Relay JSON (Googlebot) — Mengekstrak Carousel Lengkap (semua slide) & Video/Foto tanpa perlu login
+            try {
+                var gbPostUrl = (targetUrl.indexOf("/reel") !== -1)
+                    ? ("https://www.instagram.com/reel/" + shortcode + "/")
+                    : ("https://www.instagram.com/p/" + shortcode + "/");
+                var gbHeaders = {
+                    "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language": "en-US,en;q=0.9"
+                };
+                if (hasSession) {
+                    var sidGb = sessionId.trim();
+                    var cookieGb = "sessionid=" + sidGb;
+                    if (sidGb.indexOf("%3A") !== -1) {
+                        cookieGb += "; ds_user_id=" + sidGb.split("%3A")[0];
+                    }
+                    gbHeaders["Cookie"] = cookieGb;
+                }
+
+                var gbRes = fetch(gbPostUrl, { headers: gbHeaders });
+                if (gbRes && gbRes.status === 200 && gbRes.body) {
+                    var gbHtml = gbRes.body;
+                    var scriptRe = /<script[^>]*type="application\/json"[^>]*>([\s\S]*?)<\/script>/gi;
+                    var sMatch;
+                    var foundPostObj = null;
+
+                    var findPostNode = function (obj, depth) {
+                        if (!obj || typeof obj !== "object" || depth > 22) return null;
+                        if (obj.xdt_api__v1__media__shortcode__web_info &&
+                            obj.xdt_api__v1__media__shortcode__web_info.items &&
+                            obj.xdt_api__v1__media__shortcode__web_info.items.length > 0) {
+                            return obj.xdt_api__v1__media__shortcode__web_info.items[0];
+                        }
+                        if ((obj.code === shortcode || obj.shortcode === shortcode) &&
+                            (obj.carousel_media || obj.image_versions2 || obj.video_versions || obj.edge_sidecar_to_children)) {
+                            return obj;
+                        }
+                        if (Array.isArray(obj)) {
+                            for (var ai = 0; ai < obj.length; ai++) {
+                                var rArr = findPostNode(obj[ai], depth + 1);
+                                if (rArr) return rArr;
+                            }
+                            return null;
+                        }
+                        var keys = Object.keys(obj);
+                        for (var ki = 0; ki < keys.length; ki++) {
+                            var rObj = findPostNode(obj[keys[ki]], depth + 1);
+                            if (rObj) return rObj;
+                        }
+                        return null;
+                    };
+
+                    while ((sMatch = scriptRe.exec(gbHtml)) !== null) {
+                        var rawScript = sMatch[1];
+                        if (!rawScript || (rawScript.indexOf(shortcode) === -1 && rawScript.indexOf("carousel_media") === -1 && rawScript.indexOf("xdt_api__v1__media__shortcode__web_info") === -1)) {
+                            continue;
+                        }
+                        try {
+                            var parsedScript = JSON.parse(rawScript);
+                            foundPostObj = findPostNode(parsedScript, 0);
+                            if (foundPostObj) break;
+                        } catch (parseErr) { }
+                    }
+
+                    if (foundPostObj) {
+                        var gbUser = foundPostObj.user || foundPostObj.owner || {};
+                        var gbAuthor = gbUser.username ? ("@" + gbUser.username) : "@instagram";
+                        var gbCap = (foundPostObj.caption && foundPostObj.caption.text) ? foundPostObj.caption.text : "";
+                        var gbTitle = gbCap ? gbCap.split("\n")[0].substring(0, 120) : ("Instagram - " + shortcode);
+
+                        var gbSlides = foundPostObj.carousel_media || [];
+                        var gbIsCar = Boolean(gbSlides && gbSlides.length > 1);
+                        var gbIsVid = Boolean(foundPostObj.media_type === 2 || foundPostObj.is_video === true || foundPostObj.product_type === "clips" || (foundPostObj.video_versions && foundPostObj.video_versions.length > 0));
+
+                        var gbThumb = "";
+                        if (foundPostObj.image_versions2 && foundPostObj.image_versions2.candidates && foundPostObj.image_versions2.candidates.length > 0) {
+                            gbThumb = foundPostObj.image_versions2.candidates[0].url;
+                        } else if (foundPostObj.display_uri) {
+                            gbThumb = foundPostObj.display_uri;
+                        } else if (foundPostObj.display_url) {
+                            gbThumb = foundPostObj.display_url;
+                        }
+
+                        var gbDownloadUrls = [];
+                        var gbCarouselItems = [];
+
+                        if (gbIsCar) {
+                            for (var gi = 0; gi < gbSlides.length; gi++) {
+                                var gSlide = gbSlides[gi];
+                                var gsThumb = (gSlide.image_versions2 && gSlide.image_versions2.candidates && gSlide.image_versions2.candidates.length > 0)
+                                    ? gSlide.image_versions2.candidates[0].url
+                                    : (gSlide.display_uri || gSlide.display_url || "");
+                                var gsIsVid = Boolean(gSlide.media_type === 2 || gSlide.is_video === true || (gSlide.video_versions && gSlide.video_versions.length > 0));
+                                var gsMedia = (gsIsVid && gSlide.video_versions && gSlide.video_versions.length > 0)
+                                    ? gSlide.video_versions[0].url
+                                    : (gsIsVid && gSlide.video_url ? gSlide.video_url : gsThumb);
+
+                                if (gsMedia) gbDownloadUrls.push(gsMedia);
+                                gbCarouselItems.push({
+                                    index: gi + 1,
+                                    thumbnail_url: gsThumb,
+                                    media_url: gsMedia,
+                                    is_video: gsIsVid,
+                                    is_selected: true
+                                });
+                            }
+                            if (gbCarouselItems.length > 0 && gbCarouselItems[0].thumbnail_url) {
+                                gbThumb = gbCarouselItems[0].thumbnail_url;
+                            }
+                        } else if (gbIsVid && foundPostObj.video_versions && foundPostObj.video_versions.length > 0) {
+                            gbDownloadUrls.push(foundPostObj.video_versions[0].url);
+                        } else if (gbIsVid && foundPostObj.video_url) {
+                            gbDownloadUrls.push(foundPostObj.video_url);
+                        } else if (gbThumb) {
+                            gbDownloadUrls.push(gbThumb);
+                        }
+
+                        if (gbDownloadUrls.length > 0 || gbThumb) {
+                            log("[JsExtractor] Successfully extracted post via Googlebot Relay JSON: " + shortcode + " (carousel=" + gbIsCar + ", count=" + gbCarouselItems.length + ")");
+                            return JSON.stringify({
+                                success: true,
+                                shortcode: shortcode,
+                                title: gbTitle,
+                                author: gbAuthor,
+                                is_video: gbIsVid,
+                                thumbnail_url: gbThumb,
+                                content_type: gbIsCar ? "Carousel" : (gbIsVid ? "Reel" : "Postingan"),
+                                is_carousel: gbIsCar,
+                                carousel_items: gbCarouselItems,
+                                download_urls: gbDownloadUrls
+                            });
+                        }
+                    }
+                }
+            } catch (gbEx) {
+                log("[JsExtractor] Googlebot Relay post extraction notice: " + gbEx);
             }
 
             // 3. Fallback: Ekstraksi via Halaman Web HTML dengan Bot Crawler User-Agent

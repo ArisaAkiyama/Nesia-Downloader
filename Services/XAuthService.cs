@@ -53,15 +53,27 @@ public sealed class XAuthService(IStorageService storageService) : IXAuthService
         {
             try
             {
+                bool isDark = string.Equals(storageService.GetSettings().ThemeMode, "dark", StringComparison.OrdinalIgnoreCase);
+                var bgRgb = isDark ? Color.FromRgb(16, 16, 16) : Color.FromRgb(255, 255, 255);
+
                 var window = new Window
                 {
-                    Title = "Masuk ke X (Twitter) - Nesia Downloader",
-                    Width = 500,
-                    Height = 720,
-                    MinWidth = 420,
-                    MinHeight = 580,
+                    Title = "Sign in to X",
+                    Width = 480,
+                    Height = 700,
+                    MinWidth = 400,
+                    MinHeight = 540,
                     WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                    Background = new SolidColorBrush(Color.FromRgb(255, 255, 255))
+                    Background = new SolidColorBrush(bgRgb)
+                };
+
+                window.SourceInitialized += (_, _) =>
+                {
+                    var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+                    if (hwnd != IntPtr.Zero)
+                    {
+                        Interop.NativeMethods.ApplyDarkMode(hwnd, isDark);
+                    }
                 };
 
                 if (Application.Current.MainWindow != null && Application.Current.MainWindow.IsVisible)
@@ -69,36 +81,14 @@ public sealed class XAuthService(IStorageService storageService) : IXAuthService
                     window.Owner = Application.Current.MainWindow;
                 }
 
-                var grid = new Grid();
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-
-                // Top Notification Bar
-                var topBar = new Border
+                var webView = new WebView2
                 {
-                    Background = new SolidColorBrush(Color.FromRgb(240, 246, 250)),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(210, 225, 235)),
-                    BorderThickness = new Thickness(0, 0, 0, 1),
-                    Padding = new Thickness(12, 10, 12, 10)
+                    DefaultBackgroundColor = isDark
+                        ? System.Drawing.Color.FromArgb(255, 16, 16, 16)
+                        : System.Drawing.Color.FromArgb(255, 255, 255, 255)
                 };
 
-                var statusText = new TextBlock
-                {
-                    Text = "Menyiapkan peramban login X (Twitter)...",
-                    FontSize = 12,
-                    Foreground = new SolidColorBrush(Color.FromRgb(10, 108, 143)),
-                    TextWrapping = TextWrapping.Wrap,
-                    TextAlignment = TextAlignment.Center
-                };
-                topBar.Child = statusText;
-                Grid.SetRow(topBar, 0);
-                grid.Children.Add(topBar);
-
-                var webView = new WebView2();
-                Grid.SetRow(webView, 1);
-                grid.Children.Add(webView);
-
-                window.Content = grid;
+                window.Content = webView;
 
                 bool isDone = false;
                 var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
@@ -180,8 +170,9 @@ public sealed class XAuthService(IStorageService storageService) : IXAuthService
 
                         var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
                         await webView.EnsureCoreWebView2Async(env);
-
-                        statusText.Text = "Silakan login ke akun X (Twitter) Anda. Jendela otomatis tertutup saat berhasil.";
+                        webView.CoreWebView2.Profile.PreferredColorScheme = isDark
+                            ? CoreWebView2PreferredColorScheme.Dark
+                            : CoreWebView2PreferredColorScheme.Light;
 
                         webView.CoreWebView2.NavigationCompleted += (ns, ne) =>
                         {
@@ -195,10 +186,9 @@ public sealed class XAuthService(IStorageService storageService) : IXAuthService
                     {
                         Console.WriteLine($"[XAuth] WebView2 error: {ex}");
                         timer.Stop();
-                        statusText.Text = $"Galat: {ex.Message}";
                         MessageBox.Show(window,
-                            $"Gagal membuka browser mini X (Twitter):\n\n{ex.Message}\n\nPastikan Microsoft Edge WebView2 Runtime terpasang.",
-                            "Peringatan Login",
+                            $"Unable to open X sign-in:\n\n{ex.Message}\n\nMake sure Microsoft Edge WebView2 Runtime is installed.",
+                            "Sign-in Error",
                             MessageBoxButton.OK,
                             MessageBoxImage.Warning);
                         tcs.TrySetResult(null);

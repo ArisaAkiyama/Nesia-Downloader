@@ -90,8 +90,16 @@ public sealed class FileVerifierService : IFileVerifierService
             var detected = DetectActualFormat(header);
             if (!string.IsNullOrEmpty(detected))
             {
-                // Jika format sebenarnya terdeteksi dan kompatibel (misal sesama gambar: WebP vs JPG, atau video):
-                if ((IsImageFormat(ext) && IsImageFormat(detected)) ||
+                var curFileExt = Path.GetExtension(filePath).TrimStart('.').ToLowerInvariant();
+                bool diskExtMatchesDetected =
+                    string.Equals(curFileExt, detected, StringComparison.OrdinalIgnoreCase) ||
+                    (IsImageFormat(curFileExt) && IsImageFormat(detected)) ||
+                    (IsVideoFormat(curFileExt) && IsVideoFormat(detected)) ||
+                    (IsAudioFormat(curFileExt) && IsAudioFormat(detected));
+
+                // Terima jika format sebenarnya kompatibel dengan expectedExtension ATAU sudah sesuai dengan ekstensi berkas valid di disk (misal slide video .mp4 pada carousel foto)
+                if (diskExtMatchesDetected ||
+                    (IsImageFormat(ext) && IsImageFormat(detected)) ||
                     (IsVideoFormat(ext) && IsVideoFormat(detected)) ||
                     (IsAudioFormat(ext) && IsAudioFormat(detected)))
                 {
@@ -99,7 +107,6 @@ public sealed class FileVerifierService : IFileVerifierService
                     ext = detected;
 
                     // Sesuaikan format berkas di disk jika ekstensi sebelumnya keliru
-                    var curFileExt = Path.GetExtension(filePath).TrimStart('.').ToLowerInvariant();
                     if (!string.Equals(curFileExt, detected, StringComparison.OrdinalIgnoreCase))
                     {
                         try
@@ -159,7 +166,11 @@ public sealed class FileVerifierService : IFileVerifierService
         for (int i = 0; i < filePaths.Count; i++)
         {
             var p = filePaths[i];
-            var singleResult = VerifyFile(p, expectedExtension);
+            var fileExt = Path.GetExtension(p).TrimStart('.').ToLowerInvariant();
+            var perFileExpected = (IsImageFormat(fileExt) || IsVideoFormat(fileExt) || IsAudioFormat(fileExt))
+                ? fileExt
+                : expectedExtension;
+            var singleResult = VerifyFile(p, perFileExpected);
             if (!singleResult.IsValid)
             {
                 return new FileVerificationResult(

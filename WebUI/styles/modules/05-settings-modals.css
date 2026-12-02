@@ -1,0 +1,750 @@
+/* =========================================================================
+ * 05 — SETTINGS (1:1 YOMIC V2 FULL-WIDTH HUB & SUB-PAGES), MODALS & TOASTS
+ * ========================================================================= */
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: none;
+  padding-bottom: 40px;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 10px 4px;
+}
+
+.settings-header-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-primary);
+}
+
+.settings-header-title {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.settings-back-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-left: -4px;
+  margin-right: 2px;
+  transition: background-color 0.14s ease, transform 0.1s ease;
+}
+
+.settings-back-btn:hover {
+  background: var(--bg-surface-alt);
+}
+
+:root[data-theme="dark"] .settings-back-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.settings-back-btn:active {
+  transform: scale(0.92);
+}
+
+/* Ultra-Minimalist Full-Width Settings Hub (Yomic v2) */
+.settings-hub {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding-top: 4px;
+}
+
+.settings-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.settings-hub-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 12px 0;
+}
+
+.settings-hub-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, transform 0.1s ease;
+}
+
+.settings-hub-row:hover {
+  background: var(--bg-surface);
+}
+
+:root[data-theme="dark"] .settings-hub-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.settings-hub-row:active {
+  transform: scale(0.996);
+}
+
+.settings-hub-icon {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-primary);
+  opacity: 0.84;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease;
+}
+
+.settings-hub-row:hover .settings-hub-icon {
+  opacity: 1;
+}
+
+.settings-hub-title {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  line-height: 1.35;
+}
+
+/* Full-Width Borderless Flat Sections (Yomic v2) */
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  width: 100%;
+}
+
+.settings-section.has-top-divider {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 16px;
+  margin-top: 6px;
+}
+
+.settings-sec-head {
+  padding: 0 14px 4px 14px;
+}
+
+.settings-sec-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme="dark"] .settings-sec-title {
+  color: #D4D4D8;
+}
+
+.settings-group {
+  background: transparent;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.setting-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  border: none;
+  text-align: left;
+  transition: background-color 0.14s ease;
+}
+
+.setting-row:hover {
+  background: var(--bg-surface);
+}
+
+:root[data-theme="dark"] .setting-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.setting-row.is-action-row {
+  cursor: pointer;
+}
+
+.setting-row.is-action-row:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.setting-row.is-select-row {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.setting-row-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.setting-row-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+}
+
+.setting-row:hover .setting-row-icon {
+  color: var(--ink-primary);
+}
+
+.setting-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.setting-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.setting-desc {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.setting-desc.is-connected {
+  color: var(--status-success);
+}
+
+.setting-desc.is-warning {
+  color: var(--status-amber);
+}
+
+.setting-row-trailing-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.setting-row-trailing-btn:hover {
+  background: var(--bg-surface-alt);
+  color: var(--ink-primary);
+  border-color: var(--border-subtle);
+}
+
+/* =========================================================================
+ * YOMIC V2 ABOUT SUB-PAGE (CENTERED LOGO + FLAT ACTION ROWS, ZERO SLOP)
+ * ========================================================================= */
+.about-mobile-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px 16px 18px;
+  gap: 6px;
+}
+
+.about-mobile-logo {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  border-radius: 14px;
+  margin-bottom: 4px;
+}
+
+.about-mobile-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.about-release-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  transition: transform 0.2s ease, color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.about-release-chevron.is-open {
+  transform: rotate(180deg);
+  color: var(--ink-primary);
+}
+
+.about-release-notes {
+  padding: 6px 14px 14px 14px;
+}
+
+.about-release-head {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-bottom: 2px;
+}
+
+.about-release-subhead {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin-bottom: 8px;
+}
+
+.about-release-list {
+  list-style: none;
+  padding-left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.about-release-list li {
+  position: relative;
+  padding-left: 16px;
+}
+
+.about-release-list li::before {
+  content: '◆';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+}
+
+.about-copyright-row {
+  padding: 10px 14px 0 14px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* =========================================================================
+ * CONFIRMATION & YOMIC SINGLE-SELECT MODALS
+ * ========================================================================= */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--modal-scrim);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-backdrop.open {
+  display: flex;
+}
+
+.modal-dialog {
+  width: 100%;
+  max-width: 400px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  box-shadow: var(--shadow-lg);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.select-modal-dialog {
+  max-width: 380px;
+  padding: 18px 18px 14px 18px;
+  gap: 10px;
+}
+
+.modal-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  padding: 0 4px;
+}
+
+.modal-desc {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.select-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.select-modal-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.select-modal-option:hover {
+  background: var(--bg-surface);
+}
+
+:root[data-theme="dark"] .select-modal-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.select-modal-radio {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--border-focus);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: border-color 0.12s ease;
+}
+
+.select-modal-option.selected .select-modal-radio {
+  border-color: var(--accent-primary);
+}
+
+.select-modal-radio-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.select-modal-option.selected .select-modal-radio-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* =========================================================================
+ * TOAST NOTIFICATIONS
+ * ========================================================================= */
+.toast-container {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+  width: calc(100vw - 40px);
+  pointer-events: none;
+}
+
+.toast-card {
+  pointer-events: auto;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  box-shadow: var(--shadow-md);
+  padding: 13px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  animation: tabViewEnter 0.16s var(--ease-snappy) both;
+}
+
+.toast-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toast-icon.success {
+  background: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+
+.toast-icon.error {
+  background: var(--status-rose-bg);
+  border-color: var(--status-rose-border);
+  color: var(--status-rose);
+}
+
+.toast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.toast-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.toast-sub {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* =========================================================================
+ * FULLSCREEN MEDIA LIGHTBOX & CAROUSEL VIEWER (GOOGLE DRIVE / YOMIC STYLE)
+ * ========================================================================= */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(0, 0, 0, 0.86);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.lightbox-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lightbox-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 84vw;
+  max-height: 84vh;
+  position: relative;
+}
+
+.lightbox-stage img,
+.lightbox-stage video {
+  display: block;
+  max-width: 84vw;
+  max-height: 84vh;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: transform;
+  transform-origin: center center;
+  transition: transform 0.08s ease-out;
+}
+
+.lightbox-stage img.is-zoomed,
+.lightbox-stage video.is-zoomed {
+  cursor: grab;
+}
+
+.lightbox-stage img.is-dragging,
+.lightbox-stage video.is-dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.lightbox-spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: rgba(255, 255, 255, 0.9);
+  animation: lightboxSpin 0.65s linear infinite;
+}
+
+@keyframes lightboxSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lightbox-top-actions {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: 310;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lightbox-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 20, 22, 0.72);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.lightbox-icon-btn:hover {
+  background: rgba(45, 45, 50, 0.9);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.lightbox-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.lightbox-nav-btn {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 310;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(20, 20, 22, 0.72);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, transform 0.12s ease;
+}
+
+.lightbox-nav-btn.prev {
+  left: 20px;
+}
+
+.lightbox-nav-btn.next {
+  right: 20px;
+}
+
+.lightbox-nav-btn:hover:not(:disabled) {
+  background: rgba(45, 45, 50, 0.92);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.lightbox-nav-btn:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.95);
+}
+
+.lightbox-nav-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.lightbox-counter {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 310;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(20, 20, 22, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+}

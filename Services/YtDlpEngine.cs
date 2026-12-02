@@ -14,8 +14,23 @@ public interface IYtDlpEngine
 {
     Task<MediaMetadata> GetMetadataAsync(string url, PlatformType platform, CancellationToken ct = default);
     Task<InstagramProfileMetadata> GetInstagramProfileMetadataAsync(string urlOrUsername, string? sessionId = null, CancellationToken ct = default);
+    Task<(List<ProfileMediaItem> Items, string? NextCursor, bool HasMore)> GetMoreInstagramProfileItemsAsync(string urlOrUsername, string? userId, string nextCursor, string? sessionId = null, int count = 33, CancellationToken ct = default)
+        => Task.FromResult((new List<ProfileMediaItem>(), (string?)null, false));
     Task<TikTokProfileMetadata> GetTikTokProfileMetadataAsync(string urlOrUsername, string? sessionId = null, CancellationToken ct = default);
     Task<List<ProfileMediaItem>> GetMoreTikTokProfileItemsAsync(string urlOrUsername, int startIndex, int count, string? secUid = null, string? sessionId = null, CancellationToken ct = default);
+    Task<(List<ProfileMediaItem> Items, string NextCursor, bool HasMore)> LoadMoreTikTokProfileItemsAsync(
+        string urlOrUsername,
+        string? secUid,
+        string? nextCursor,
+        int startIndex,
+        int count = 30,
+        string? sessionId = null,
+        CancellationToken ct = default)
+        => Task.FromResult((new List<ProfileMediaItem>(), string.Empty, false));
+    Task<List<ProfileMediaItem>> FetchTikTokStoriesAsync(string username, string authorId, string? sessionId = null, CancellationToken ct = default)
+        => Task.FromResult(new List<ProfileMediaItem>());
+    Task<MediaMetadata?> ResolveTikTokItemAsync(string url, CancellationToken ct = default)
+        => Task.FromResult<MediaMetadata?>(null);
     IAsyncEnumerable<ProfileMediaItem> StreamTikTokProfileItemsAsync(string urlOrUsername, int startIndex, string? secUid = null, string? sessionId = null, int? maxCount = null, CancellationToken ct = default);
     Task<YouTubePlaylistMetadata> GetPlaylistMetadataAsync(string url, PlatformType platform, CancellationToken ct = default);
     Task<string?> DownloadAsync(DownloadItem item, Action<double, string, string, string> onProgress, CancellationToken ct = default);
@@ -631,6 +646,7 @@ public sealed partial class YtDlpEngine(
             (item.IsCarousel || 
              item.Url.Contains("/photo/") || 
              item.FormatDescription.Contains("Foto", StringComparison.OrdinalIgnoreCase) || 
+             item.FormatDescription.Contains("Photo", StringComparison.OrdinalIgnoreCase) || 
              item.FormatDescription.Contains("Carousel", StringComparison.OrdinalIgnoreCase) ||
              item.Extension.Equals("jpg", StringComparison.OrdinalIgnoreCase) ||
              item.Extension.Equals("jpeg", StringComparison.OrdinalIgnoreCase));
@@ -1796,7 +1812,8 @@ public sealed partial class YtDlpEngine(
     private static string ResolveDirectExtension(string fileUrl, string defaultExtension)
     {
         var ext = defaultExtension;
-        if (fileUrl.Contains(".mp4", StringComparison.OrdinalIgnoreCase) || fileUrl.Contains("/v/t16/", StringComparison.OrdinalIgnoreCase) || fileUrl.Contains("mime_type=video", StringComparison.OrdinalIgnoreCase))
+        if (fileUrl.Contains(".mp4", StringComparison.OrdinalIgnoreCase) ||
+            fileUrl.Contains("mime_type=video", StringComparison.OrdinalIgnoreCase))
         {
             ext = "mp4";
         }
@@ -1811,6 +1828,12 @@ public sealed partial class YtDlpEngine(
         else if (fileUrl.Contains(".jpg", StringComparison.OrdinalIgnoreCase) || fileUrl.Contains(".jpeg", StringComparison.OrdinalIgnoreCase) || fileUrl.Contains("dst-jpg", StringComparison.OrdinalIgnoreCase))
         {
             ext = "jpg";
+        }
+        else if (fileUrl.Contains("/v/t16/", StringComparison.OrdinalIgnoreCase) ||
+                 fileUrl.Contains("/v/t2/", StringComparison.OrdinalIgnoreCase) ||
+                 fileUrl.Contains("/t50.", StringComparison.OrdinalIgnoreCase))
+        {
+            ext = "mp4";
         }
         else if (string.IsNullOrWhiteSpace(ext) || ext.Contains('/'))
         {
@@ -1898,6 +1921,26 @@ public sealed partial class YtDlpEngine(
         throw new InvalidOperationException("Gagal mengambil data profil Instagram. Pastikan akun bersifat publik atau hubungkan sesi Instagram di Pengaturan.");
     }
 
+    public async Task<(List<ProfileMediaItem> Items, string? NextCursor, bool HasMore)> GetMoreInstagramProfileItemsAsync(
+        string urlOrUsername,
+        string? userId,
+        string nextCursor,
+        string? sessionId = null,
+        int count = 33,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            var savedSession = storageService.GetSettings().InstagramSessionId;
+            if (!string.IsNullOrWhiteSpace(savedSession))
+            {
+                sessionId = savedSession;
+            }
+        }
+
+        return await jsEngineService.LoadMoreInstagramProfileAsync(urlOrUsername, userId, nextCursor, sessionId, count, ct);
+    }
+
     public async Task<TikTokProfileMetadata> GetTikTokProfileMetadataAsync(
         string urlOrUsername, 
         string? sessionId = null, 
@@ -1957,6 +2000,53 @@ public sealed partial class YtDlpEngine(
             items.Add(item);
         }
         return items;
+    }
+
+    public async Task<(List<ProfileMediaItem> Items, string NextCursor, bool HasMore)> LoadMoreTikTokProfileItemsAsync(
+        string urlOrUsername,
+        string? secUid,
+        string? nextCursor,
+        int startIndex,
+        int count = 30,
+        string? sessionId = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            var savedSession = storageService.GetSettings().TikTokSessionId;
+            if (!string.IsNullOrWhiteSpace(savedSession))
+                sessionId = savedSession;
+        }
+
+        return await _tikTokScraperEngine.LoadMoreProfileItemsAsync(
+            urlOrUsername,
+            secUid,
+            nextCursor,
+            startIndex,
+            count,
+            sessionId,
+            ct);
+    }
+
+    public async Task<List<ProfileMediaItem>> FetchTikTokStoriesAsync(
+        string username,
+        string authorId,
+        string? sessionId = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            var savedSession = storageService.GetSettings().TikTokSessionId;
+            if (!string.IsNullOrWhiteSpace(savedSession))
+                sessionId = savedSession;
+        }
+
+        return await _tikTokScraperEngine.FetchStoriesAsync(username, authorId, sessionId, ct);
+    }
+
+    public async Task<MediaMetadata?> ResolveTikTokItemAsync(string url, CancellationToken ct = default)
+    {
+        return await _tikTokScraperEngine.ExtractMetadataAsync(url, ct);
     }
 
     private static ProfileMediaItem ParseProfileMediaItem(JsonElement el)

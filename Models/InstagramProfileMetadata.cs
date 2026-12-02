@@ -37,6 +37,7 @@ public sealed class ProfileMediaItem
 public sealed class InstagramProfileMetadata
 {
     public string Username { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string Biography { get; set; } = string.Empty;
     public string ProfilePicUrl { get; set; } = string.Empty;
@@ -45,5 +46,9 @@ public sealed class InstagramProfileMetadata
     public int PostsCount { get; set; }
     public bool IsPrivate { get; set; }
     public bool HasStoriesOrHighlightsAccess { get; set; }
+    public string? NextCursor { get; set; }
+    public bool HasMore { get; set; }
+    public List<string> PendingHighlightIds { get; set; } = [];
+    public Dictionary<string, string> HighlightTitles { get; set; } = [];
     public List<ProfileMediaItem> Items { get; set; } = [];
 }

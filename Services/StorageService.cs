@@ -66,6 +66,8 @@ public sealed class StorageService : IStorageService
                     DefaultQuality = settings.DefaultQuality,
                     AutoDetectClipboard = settings.AutoDetectClipboard,
                     ShowNotifications = settings.ShowNotifications,
+                    ThemeMode = settings.ThemeMode,
+                    SidebarCollapsed = settings.SidebarCollapsed,
                     InstagramSessionId = DataProtectionHelper.Protect(settings.InstagramSessionId),
                     TikTokSessionId = DataProtectionHelper.Protect(settings.TikTokSessionId),
                     XAuthToken = DataProtectionHelper.Protect(settings.XAuthToken),

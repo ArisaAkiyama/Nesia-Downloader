@@ -38,8 +38,8 @@ function Draw-NesiaBadge([System.Drawing.Graphics]$g, [float]$cx, [float]$cy, [f
     $rect = New-Object System.Drawing.RectangleF($bx, $by, $w, $h)
     $gradBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
         $rect,
-        [System.Drawing.Color]::FromArgb(255, 10, 108, 143),
-        [System.Drawing.Color]::FromArgb(255, 6, 69, 89),
+        [System.Drawing.Color]::FromArgb(255, 24, 24, 27),
+        [System.Drawing.Color]::FromArgb(255, 9, 9, 11),
         55.0
     )
     $g.FillPath($gradBrush, $path)
@@ -87,8 +87,8 @@ $bg.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::ClearTypeGridFi
 $gradRect = New-Object System.Drawing.Rectangle(0, 0, 164, 314)
 $bannerBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
     $gradRect,
-    [System.Drawing.Color]::FromArgb(255, 8, 28, 40),
-    [System.Drawing.Color]::FromArgb(255, 10, 108, 143),
+    [System.Drawing.Color]::FromArgb(255, 10, 10, 10),
+    [System.Drawing.Color]::FromArgb(255, 24, 24, 27),
     90.0
 )
 $bg.FillRectangle($bannerBrush, $gradRect)
@@ -106,7 +106,7 @@ $sf.Alignment = [System.Drawing.StringAlignment]::Center
 
 $bg.DrawString("Nesia Downloader", $titleFont, $whiteTextBrush, [float]82.0, [float]174.0, $sf)
 $bg.DrawString("Media Desktop App", $subFont, $mutedTextBrush, [float]82.0, [float]198.0, $sf)
-$bg.DrawString("v2.4", $subFont, $mutedTextBrush, [float]82.0, [float]214.0, $sf)
+$bg.DrawString("v3.0", $subFont, $mutedTextBrush, [float]82.0, [float]214.0, $sf)
 
 $bannerPath = Join-Path $installerAssetsDir "wizard-banner.bmp"
 $bannerBmp.Save($bannerPath, [System.Drawing.Imaging.ImageFormat]::Bmp)
@@ -136,7 +136,7 @@ Get-Process NesiaDownloader -ErrorAction SilentlyContinue | Stop-Process -Force 
 dotnet publish $projectPath `
     --configuration Release `
     --runtime win-x64 `
-    --self-contained false `
+    --self-contained true `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     --output $publishDir
@@ -154,10 +154,20 @@ if (Test-Path (Join-Path $rootDir "tools")) {
     Copy-Item -Path (Join-Path $rootDir "tools\*") -Destination $destTools -Recurse -Force
 }
 
-if (Test-Path (Join-Path $rootDir "wwwroot")) {
-    $destWwwroot = Join-Path $publishDir "wwwroot"
-    if (-not (Test-Path $destWwwroot)) { New-Item -ItemType Directory -Force -Path $destWwwroot | Out-Null }
-    Copy-Item -Path (Join-Path $rootDir "wwwroot\*") -Destination $destWwwroot -Recurse -Force
+if (Test-Path (Join-Path $rootDir "WebUI")) {
+    $destWebUi = Join-Path $publishDir "WebUI"
+    if (-not (Test-Path $destWebUi)) { New-Item -ItemType Directory -Force -Path $destWebUi | Out-Null }
+    Copy-Item -Path (Join-Path $rootDir "WebUI\index.html") -Destination $destWebUi -Force
+    Copy-Item -Path (Join-Path $rootDir "WebUI\preload-theme.js") -Destination $destWebUi -Force
+    if (Test-Path (Join-Path $rootDir "WebUI\app-logo.png")) {
+        Copy-Item -Path (Join-Path $rootDir "WebUI\app-logo.png") -Destination $destWebUi -Force
+    }
+    if (Test-Path (Join-Path $rootDir "WebUI\styles")) {
+        Copy-Item -Path (Join-Path $rootDir "WebUI\styles") -Destination $destWebUi -Recurse -Force
+    }
+    if (Test-Path (Join-Path $rootDir "WebUI\dist")) {
+        Copy-Item -Path (Join-Path $rootDir "WebUI\dist") -Destination $destWebUi -Recurse -Force
+    }
 }
 
 Write-Host "==> [3/4] Locating Inno Setup Compiler (ISCC.exe)..." -ForegroundColor Cyan
@@ -194,7 +204,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "ISCC compilation failed with exit code $LASTEXITCODE"
 }
 
-$outputInstaller = Join-Path $distDir "NesiaDownloader_Setup_v2.4.0.exe"
+$outputInstaller = Join-Path $distDir "NesiaDownloader_Setup_v3.0.0.exe"
 if (Test-Path $outputInstaller) {
     # Optional Authenticode signing
     $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert -ErrorAction SilentlyContinue | Select-Object -First 1

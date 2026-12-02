@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <title>Nesia Downloader</title>
+  <link rel="preload" href="./fonts/google-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="./styles/tokens.css?v=3.0.1" />
+  <link rel="stylesheet" href="./styles/main.css?v=3.0.1" />
+  <script src="./preload-theme.js?v=3.0.0"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- =================================================================== -->
+    <!-- LEFT COLLAPSIBLE SIDEBAR / ICON RAIL (YOMIC V2 STRUCTURE)           -->
+    <!-- =================================================================== -->
+    <aside id="appSidebar" class="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-top">
+        <div class="sidebar-header">
+          <button id="btnToggleSidebar" class="sidebar-toggle-btn" type="button" title="Toggle Sidebar (Ctrl+B)" aria-label="Toggle Sidebar">
+            <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <path d="M20 7L4 7" />
+              <path d="M20 12L4 12" />
+              <path d="M20 17L4 17" />
+            </svg>
+          </button>
+        </div>
+
+        <nav class="nav-list" aria-label="Main Navigation">
+          <button class="nav-btn active" type="button" data-nav="platform:Instagram" title="Instagram" aria-label="Instagram">
+            <span class="nav-icon-slot" data-platform-icon="Instagram"></span>
+            <span class="nav-label">Instagram</span>
+          </button>
+
+          <button class="nav-btn" type="button" data-nav="platform:TikTok" title="TikTok" aria-label="TikTok">
+            <span class="nav-icon-slot" data-platform-icon="TikTok"></span>
+            <span class="nav-label">TikTok</span>
+          </button>
+
+          <button class="nav-btn" type="button" data-nav="platform:X" title="X (Twitter)" aria-label="X (Twitter)">
+            <span class="nav-icon-slot" data-platform-icon="X"></span>
+            <span class="nav-label">X (Twitter)</span>
+          </button>
+
+          <button class="nav-btn" type="button" data-nav="platform:YouTubeMusic" title="YouTube Music" aria-label="YouTube Music">
+            <span class="nav-icon-slot" data-platform-icon="YouTubeMusic"></span>
+            <span class="nav-label">YouTube Music</span>
+          </button>
+
+          <button class="nav-btn" type="button" data-nav="platform:YouTube" title="YouTube" aria-label="YouTube">
+            <span class="nav-icon-slot" data-platform-icon="YouTube"></span>
+            <span class="nav-label">YouTube</span>
+          </button>
+
+          <div class="sidebar-divider" role="separator"></div>
+
+          <button class="nav-btn" type="button" data-nav="queue" title="Queue" aria-label="Queue">
+            <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 15C3 17.8284 3 19.2426 3.87868 20.1213C4.75736 21 6.17157 21 9 21H15C17.8284 21 19.2426 21 20.1213 20.1213C21 19.2426 21 17.8284 21 15" />
+              <path d="M12 3V16M8 11.625L12 16L16 11.625" />
+            </svg>
+            <span class="nav-label">Queue</span>
+            <span id="sidebarQueueBadge" class="nav-badge tabular-nums" style="display: none;">0</span>
+          </button>
+
+          <button class="nav-btn" type="button" data-nav="history" title="History" aria-label="History">
+            <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 8V12L14.5 14.5" />
+              <path d="M4.33776 6.87052L5.60414 5.60414C9.10115 2.10713 14.7996 2.13576 18.3319 5.6681C21.8642 9.20044 21.8929 14.8988 18.3959 18.3959C14.8988 21.8929 9.20044 21.8642 5.6681 18.3319C3.57589 16.2397 2.71285 13.3876 3.08355 10.6831M4.32497 4.32497L4.33776 6.87052L6.88331 6.88331" />
+            </svg>
+            <span class="nav-label">History</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Bottom Pinned Settings (Minimalist Yomic v2) -->
+      <div class="sidebar-bottom">
+        <div class="sidebar-divider" role="separator"></div>
+
+        <button class="nav-btn" type="button" data-nav="settings" title="Settings" aria-label="Settings">
+          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span class="nav-label">Settings</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- =================================================================== -->
+    <!-- MAIN WORKSPACE (TOPBAR + DYNAMIC VIEW CANVAS)                       -->
+    <!-- =================================================================== -->
+    <div class="main-workspace">
+      <header class="topbar" style="display: none;">
+        <div class="topbar-left">
+          <h1 id="topbarTitle" class="topbar-title">Instagram</h1>
+          <span id="topbarMeta" class="topbar-meta" style="display: none;"></span>
+        </div>
+        <div id="topbarActions" class="topbar-actions"></div>
+      </header>
+
+      <main id="viewContainer" class="view-scroll-area" tabindex="-1"></main>
+    </div>
+
+    <!-- Confirmation Dialog Modal -->
+    <div id="confirmModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h3 id="confirmModalTitle" class="modal-title">Confirm Action</h3>
+        </div>
+        <p id="confirmModalDesc" class="modal-desc"></p>
+        <div class="modal-actions">
+          <button id="confirmModalCancel" class="btn-secondary" type="button">Cancel</button>
+          <button id="confirmModalOk" class="btn-primary" type="button">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Yomic-Style Single-Select Modal Dialog -->
+    <div id="selectModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="modal-dialog select-modal-dialog">
+        <div class="modal-header">
+          <h3 id="selectModalTitle" class="modal-title">Select Option</h3>
+        </div>
+        <div id="selectModalList" class="select-modal-list" role="radiogroup"></div>
+        <div class="modal-actions">
+          <button id="selectModalCancel" class="btn-ghost" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fullscreen Media Lightbox & Carousel Viewer -->
+    <div id="mediaLightboxBackdrop" class="lightbox-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="lightbox-top-actions">
+        <button id="lightboxDownload" class="lightbox-icon-btn" type="button" title="Download" aria-label="Download">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        </button>
+        <button id="lightboxClose" class="lightbox-icon-btn" type="button" title="Close (Esc)" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <button id="lightboxPrev" class="lightbox-nav-btn prev" type="button" title="Previous" aria-label="Previous slide">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+
+      <div id="lightboxStage" class="lightbox-stage"></div>
+
+      <button id="lightboxNext" class="lightbox-nav-btn next" type="button" title="Next" aria-label="Next slide">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+
+      <div id="lightboxCounter" class="lightbox-counter tabular-nums"></div>
+    </div>
+
+    <!-- Toast Notifications Stack -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./dist/app.js?v=3.0.0"></script>
+</body>
+</html>

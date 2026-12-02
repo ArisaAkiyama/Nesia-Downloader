@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Razor">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -6,25 +6,44 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>NesiaDownloader</RootNamespace>
     <ApplicationTitle>Nesia Downloader</ApplicationTitle>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>2.4.0</Version>
-    <FileVersion>2.4.0.0</FileVersion>
-    <AssemblyVersion>2.4.0.0</AssemblyVersion>
+    <Version>3.0.0</Version>
+    <FileVersion>3.0.0.0</FileVersion>
+    <AssemblyVersion>3.0.0.0</AssemblyVersion>
     <Title>Nesia Downloader</Title>
     <Product>Nesia Downloader</Product>
     <Company>Nesia</Company>
     <Copyright>Copyright © 2026 Nesia</Copyright>
-    <Description>Nesia Downloader - All-in-one Media Downloader</Description>
+    <Description>Nesia Downloader - Modern All-in-one Media Downloader for Windows</Description>
     <!-- Single-File Publishing Configurations -->
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- TypeScript MSBuild Configuration (Yomic v2 Architecture) -->
+    <TypeScriptCompileBlocked>false</TypeScriptCompileBlocked>
+    <TypeScriptToolsVersion>Latest</TypeScriptToolsVersion>
+    <TypeScriptTarget>ES2022</TypeScriptTarget>
+    <TypeScriptModuleKind>ES2022</TypeScriptModuleKind>
+    <TypeScriptLib>es2022,dom,dom.iterable</TypeScriptLib>
+    <TypeScriptStrict>true</TypeScriptStrict>
+    <TypeScriptNoImplicitAny>true</TypeScriptNoImplicitAny>
+    <TypeScriptStrictNullChecks>true</TypeScriptStrictNullChecks>
+    <TypeScriptSourceMap>false</TypeScriptSourceMap>
+    <TypeScriptOutDir>$(MSBuildProjectDirectory)\WebUI\dist</TypeScriptOutDir>
+    <TypeScriptRootDir>$(MSBuildProjectDirectory)\WebUI\ts</TypeScriptRootDir>
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="NesiaDownloader.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="CliWrap" Version="3.10.5" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="8.0.100" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="Jint" Version="4.17.0" />
     <PackageReference Include="AngleSharp" Version="1.8.4" />
@@ -33,7 +52,10 @@
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="8.0.0" />
     <PackageReference Include="Humanizer.Core" Version="2.14.1" />
-    <PackageReference Include="Humanizer.Core.id" Version="2.14.1" />
+    <PackageReference Include="Microsoft.TypeScript.MSBuild" Version="5.7.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>
@@ -41,6 +63,8 @@
     <Content Remove="tests\**" />
     <EmbeddedResource Remove="tests\**" />
     <None Remove="tests\**" />
+    <TypeScriptCompile Remove="tests\**" />
+    <TypeScriptCompile Remove="tools\**\*.js" />
     <Content Include="tools\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
@@ -49,9 +73,52 @@
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <Content Include="WebUI\tsconfig.json">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </Content>
+    <Content Include="WebUI\index.html">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="WebUI\preload-theme.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="WebUI\app-logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="WebUI\styles\**\*.css">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="WebUI\fonts\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
-  <!-- Otomatis tandatangani berkas biner jika sertifikat CodeSigning lokal tersedia -->
+  <Target Name="CopyCompiledTypeScriptToOutput" AfterTargets="CompileTypeScriptWithTSConfig;CompileTypeScript;Build">
+    <ItemGroup>
+      <CompiledWebUiJs Include="$(MSBuildProjectDirectory)\WebUI\dist\**\*.js" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CompiledWebUiJs)"
+          DestinationFiles="@(CompiledWebUiJs->'$(TargetDir)WebUI\dist\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyCompiledTypeScriptToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <PublishedWebUiJs Include="$(MSBuildProjectDirectory)\WebUI\dist\**\*.js" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PublishedWebUiJs)"
+          DestinationFiles="@(PublishedWebUiJs->'$(PublishDir)WebUI\dist\%(RecursiveDir)%(Filename)%(Extension)')"
+          Condition="'$(PublishDir)' != ''"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- Automatically sign binary if local CodeSigning certificate is available -->
   <Target Name="AutoSignApp" AfterTargets="Build">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -Command &quot;$c = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Select-Object -First 1; if ($c -and (Test-Path '$(TargetPath)')) { Set-AuthenticodeSignature -FilePath '$(TargetPath)' -Certificate $c | Out-Null }&quot;" ContinueOnError="true" />
   </Target>

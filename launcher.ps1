@@ -12,10 +12,13 @@ Write-Host ""
 Write-Host "  [1/2] Membersihkan proses latar belakang..." -ForegroundColor Gray
 Stop-Process -Name "NesiaDownloader" -Force -ErrorAction SilentlyContinue
 
-$dotnetDir = "$env:LOCALAPPDATA\Microsoft\dotnet"
-if (Test-Path $dotnetDir) {
-    $env:PATH = "$dotnetDir;$env:PATH"
-    $env:DOTNET_ROOT = $dotnetDir
+$dotnetCandidates = @("$env:USERPROFILE\.dotnet", "$env:LOCALAPPDATA\Microsoft\dotnet", "C:\Program Files\dotnet")
+foreach ($dotnetDir in $dotnetCandidates) {
+    if (Test-Path (Join-Path $dotnetDir "dotnet.exe")) {
+        $env:PATH = "$dotnetDir;$env:PATH"
+        $env:DOTNET_ROOT = $dotnetDir
+        break
+    }
 }
 
 Write-Host "  [2/2] Menjalankan aplikasi langsung dari proyek..." -ForegroundColor Green

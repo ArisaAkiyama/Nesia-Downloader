@@ -28,7 +28,7 @@ public partial class App : Application
                 outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} {Level:u3}] {Message:lj}{NewLine}{Exception}")
             .CreateLogger();
 
-        Log.Information("Nesia Downloader initializing...");
+        Log.Information("Nesia Downloader v3.0.0 initializing...");
 
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>
         {
@@ -49,7 +49,7 @@ public partial class App : Application
     {
         try
         {
-            // Check for --parent-pid argument to tie lifecycle with launcher console
+            // Tie lifecycle with launcher console if --parent-pid is passed
             int parentPid = -1;
             for (int i = 0; i < e.Args.Length; i++)
             {
@@ -76,9 +76,9 @@ public partial class App : Application
                         }
                         catch { }
 
-                        Application.Current?.Dispatcher.Invoke(() =>
+                        Current?.Dispatcher.Invoke(() =>
                         {
-                            Application.Current.Shutdown();
+                            Current.Shutdown();
                         });
                         Environment.Exit(0);
                     });
@@ -88,13 +88,10 @@ public partial class App : Application
 
             var services = new ServiceCollection();
 
-            // Register Blazor WebView services for WPF
-            services.AddWpfBlazorWebView();
-
             // Logging
             services.AddLogging(loggingBuilder => loggingBuilder.AddSerilog(dispose: true));
 
-            // Register Core Services
+            // Core Services
             services.AddSingleton<IStorageService, StorageService>();
             services.AddSingleton<IImageCacheService, ImageCacheService>();
             services.AddSingleton<IJsEngineService, JsEngineService>();
@@ -113,10 +110,8 @@ public partial class App : Application
 
             Services = services.BuildServiceProvider();
 
-            Resources.Add("services", Services);
-
             var mainWindow = new MainWindow();
-            this.MainWindow = mainWindow;
+            MainWindow = mainWindow;
             mainWindow.Show();
         }
         catch (Exception ex)
@@ -129,6 +124,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        InstagramAuthService.DisposeWarmWorker();
+        TikTokAuthService.DisposeWarmWorker();
         Log.Information("Nesia Downloader exiting cleanly.");
         Log.CloseAndFlush();
         base.OnExit(e);

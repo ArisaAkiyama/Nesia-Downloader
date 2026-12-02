@@ -20,8 +20,11 @@ crash.log
 
 ## Temporary / debug screenshots
 *.png
-!wwwroot/**
+!WebUI/**
 !Assets/**
+
+## Compiled TypeScript build output
+WebUI/dist/
 
 ## OS and Editor
 .DS_Store

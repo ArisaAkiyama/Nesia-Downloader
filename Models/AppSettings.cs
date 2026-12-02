@@ -17,6 +17,10 @@ public sealed class AppSettings
 
     public bool ShowNotifications { get; set; } = true;
 
+    public string ThemeMode { get; set; } = "light"; // light | dark | system
+
+    public bool SidebarCollapsed { get; set; } = false;
+
     public string InstagramSessionId { get; set; } = string.Empty;
 
     public string TikTokSessionId { get; set; } = string.Empty;

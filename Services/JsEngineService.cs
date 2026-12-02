@@ -21,6 +21,14 @@ public interface IJsEngineService
         string url, 
         string? sessionId = null, 
         CancellationToken ct = default);
+
+    Task<(List<ProfileMediaItem> Items, string? NextCursor, bool HasMore)> LoadMoreInstagramProfileAsync(
+        string urlOrUsername,
+        string? userId,
+        string nextCursor,
+        string? sessionId = null,
+        int count = 33,
+        CancellationToken ct = default);
 }
 
 public class JsResponse
@@ -442,6 +450,58 @@ public sealed class JsEngineService : IJsEngineService
         return inBrowserMeta ?? anonMeta;
     }
 
+    public async Task<(List<ProfileMediaItem> Items, string? NextCursor, bool HasMore)> LoadMoreInstagramProfileAsync(
+        string urlOrUsername,
+        string? userId,
+        string nextCursor,
+        string? sessionId = null,
+        int count = 33,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(nextCursor))
+        {
+            return ([], null, false);
+        }
+
+        if (MetaAccountShield.IsUnderCoolDown())
+        {
+            return ([], null, false);
+        }
+
+        bool hasWebViewSession = (!string.IsNullOrWhiteSpace(sessionId) || InstagramAuthService.HasActiveWebViewSession())
+                                 && Directory.Exists(InstagramAuthService.WebViewProfileDirectory);
+
+        if (hasWebViewSession)
+        {
+            var json = await InstagramAuthService.LoadMoreProfileFeedInBrowserAsync(urlOrUsername, userId, nextCursor, count, ct);
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                var parsed = ParseProfileMetadataFromJson(json, throwOnSecurityError: false);
+                if (parsed != null)
+                {
+                    return (parsed.Items, parsed.NextCursor, parsed.HasMore);
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(sessionId) && !hasWebViewSession)
+        {
+            return await Task.Run<(List<ProfileMediaItem>, string?, bool)>(() =>
+            {
+                if (!File.Exists(_scriptPath)) return ([], null, false);
+                var engine = CreateEngine();
+                engine.Execute(File.ReadAllText(_scriptPath));
+                var jsCall = $"InstagramExtractor.loadMoreProfile({JsonSerializer.Serialize(urlOrUsername)}, {JsonSerializer.Serialize(userId ?? "")}, {JsonSerializer.Serialize(nextCursor)}, {JsonSerializer.Serialize(sessionId)}, {count})";
+                var raw = engine.Evaluate(jsCall).AsString();
+                if (string.IsNullOrWhiteSpace(raw)) return ([], null, false);
+                var parsed = ParseProfileMetadataFromJson(raw, throwOnSecurityError: false);
+                return parsed != null ? (parsed.Items, parsed.NextCursor, parsed.HasMore) : ([], null, false);
+            }, ct);
+        }
+
+        return ([], null, false);
+    }
+
     private static readonly System.Text.RegularExpressions.Regex LoneSurrogateEscapeRegex = new(
         @"\\u[dD][89aAbB][0-9a-fA-F]{2}(?!\\u[dD][c-fC-F][0-9a-fA-F]{2})|(?<!\\u[dD][89aAbB][0-9a-fA-F]{2})\\u[dD][c-fC-F][0-9a-fA-F]{2}",
         System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -498,6 +558,7 @@ public sealed class JsEngineService : IJsEngineService
         if (root.TryGetProperty("profile", out var pElem))
         {
             profileMeta.Username = pElem.TryGetProperty("username", out var u) ? u.GetString() ?? "" : "";
+            profileMeta.UserId = pElem.TryGetProperty("user_id", out var uid) ? uid.GetString() ?? "" : "";
             profileMeta.FullName = pElem.TryGetProperty("full_name", out var fn) ? fn.GetString() ?? "" : "";
             profileMeta.Biography = pElem.TryGetProperty("biography", out var bio) ? bio.GetString() ?? "" : "";
             profileMeta.ProfilePicUrl = pElem.TryGetProperty("profile_pic_url", out var pp) ? pp.GetString() ?? "" : "";
@@ -506,6 +567,32 @@ public sealed class JsEngineService : IJsEngineService
             profileMeta.PostsCount = pElem.TryGetProperty("posts_count", out var pc) ? pc.GetInt32() : 0;
             profileMeta.IsPrivate = pElem.TryGetProperty("is_private", out var ip) && ip.GetBoolean();
             profileMeta.HasStoriesOrHighlightsAccess = pElem.TryGetProperty("has_session", out var hs) && hs.GetBoolean();
+            profileMeta.NextCursor = pElem.TryGetProperty("next_cursor", out var nc) ? nc.GetString() : null;
+            profileMeta.HasMore = pElem.TryGetProperty("has_more", out var hm) && hm.GetBoolean();
+            if (pElem.TryGetProperty("pending_highlight_ids", out var phi) && phi.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var hId in phi.EnumerateArray())
+                {
+                    var s = hId.GetString();
+                    if (!string.IsNullOrWhiteSpace(s)) profileMeta.PendingHighlightIds.Add(s);
+                }
+            }
+            if (pElem.TryGetProperty("highlight_titles", out var ht) && ht.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in ht.EnumerateObject())
+                {
+                    var val = prop.Value.GetString();
+                    if (!string.IsNullOrWhiteSpace(val)) profileMeta.HighlightTitles[prop.Name] = val;
+                }
+            }
+        }
+        if (string.IsNullOrWhiteSpace(profileMeta.NextCursor) && root.TryGetProperty("next_cursor", out var rnc))
+        {
+            profileMeta.NextCursor = rnc.GetString();
+        }
+        if (!profileMeta.HasMore && root.TryGetProperty("has_more", out var rhm))
+        {
+            profileMeta.HasMore = rhm.GetBoolean();
         }
 
         JsonElement itemsElem = default;
@@ -665,7 +752,7 @@ public sealed class JsEngineService : IJsEngineService
 
                     var title = !string.IsNullOrWhiteSpace(cap)
                         ? (cap.Contains('\n') ? cap.Split('\n')[0] : cap)
-                        : $"Postingan {itemIdx}";
+                        : $"Post {itemIdx}";
                     if (title.Length > 80) title = title[..80];
 
                     var isVid = false;
@@ -784,7 +871,7 @@ public sealed class JsEngineService : IJsEngineService
                     var isVid = href.Contains("/reel/") || href.Contains("/reels/");
                     var title = !string.IsNullOrWhiteSpace(alt)
                         ? (alt.Contains('\n') ? alt.Split('\n')[0] : alt)
-                        : $"Postingan {itemIdx}";
+                        : $"Post {itemIdx}";
                     if (title.Length > 80) title = title[..80];
 
                     if (string.IsNullOrWhiteSpace(img))

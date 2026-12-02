@@ -336,6 +336,49 @@ public class FileVerifierTests : IDisposable
     }
 
     [Fact]
+    public void VerifyBatch_MixedPhotoAndVideoCarousel_ReturnsValid()
+    {
+        var jpegBytes = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01 };
+        var mp4Bytes = new byte[]
+        {
+            0x00, 0x00, 0x00, 0x18,
+            0x66, 0x74, 0x79, 0x70,
+            0x69, 0x73, 0x6F, 0x6D,
+            0x00, 0x00, 0x02, 0x00,
+            0x69, 0x73, 0x6F, 0x6D, 0x6D, 0x70, 0x34, 0x32
+        };
+
+        var files = new List<string>
+        {
+            CreateTempFile("post (1 dari 3).jpg", jpegBytes),
+            CreateTempFile("post (2 dari 3).jpg", jpegBytes),
+            CreateTempFile("post (3 dari 3).mp4", mp4Bytes)
+        };
+
+        var result = _verifier.VerifyBatch(files, "jpg");
+        Assert.True(result.IsValid);
+        Assert.Null(result.ErrorMessage);
+        Assert.Equal(3, result.VerifiedFileCount);
+    }
+
+    [Fact]
+    public void VerifyBatch_MixedCarouselWithCorruptedVideo_ReturnsInvalid()
+    {
+        var jpegBytes = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01 };
+        var junkBytes = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
+
+        var files = new List<string>
+        {
+            CreateTempFile("post (1 dari 2).jpg", jpegBytes),
+            CreateTempFile("post (2 dari 2).mp4", junkBytes)
+        };
+
+        var result = _verifier.VerifyBatch(files, "jpg");
+        Assert.False(result.IsValid);
+        Assert.Contains("Berkas ke-2 dari 2", result.ErrorMessage);
+    }
+
+    [Fact]
     public void VerifyBatch_EmptyOrNullList_ReturnsInvalid()
     {
         var resultEmpty = _verifier.VerifyBatch(new List<string>());

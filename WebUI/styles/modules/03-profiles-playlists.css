@@ -1,0 +1,327 @@
+/* =========================================================================
+ * 03 — DE-BOXED PROFILE VIEWS (INSTAGRAM / TIKTOK) & PLAYLIST WORKSPACE
+ * ========================================================================= */
+
+.profile-banner {
+  padding: 6px 2px 4px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.profile-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-avatar {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.profile-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-handle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-handle {
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: -0.015em;
+}
+
+.profile-fullname {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.profile-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.profile-stats strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.profile-bio {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+  max-width: 620px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.profile-selection-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.album-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 4px 0;
+}
+
+.album-strip-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+/* Sticky Floating Batch Download Bar */
+.batch-action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  margin-top: 6px;
+  padding: 11px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.batch-action-summary {
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.batch-action-summary strong {
+  color: var(--ink-primary);
+}
+
+/* Open-Canvas Session Gate (IG Stories / Highlights — Matches Yomic Empty State) */
+.session-gate-card {
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  padding: 36px 20px;
+  max-width: 460px;
+  width: 100%;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.session-manual-box {
+  width: 100%;
+  max-width: 420px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-manual-row {
+  display: flex;
+  gap: 8px;
+}
+
+.text-input {
+  flex: 1;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+}
+
+.text-input:focus,
+.text-input:focus-visible {
+  border-color: var(--border-focus);
+  outline: none;
+}
+
+/* TikTok Pagination Footer */
+.load-more-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 0 6px 0;
+  flex-wrap: wrap;
+}
+
+/* YouTube / YT Music Playlist */
+.playlist-header-card {
+  padding: 6px 2px 14px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+
+.playlist-cover {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-surface-alt);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.playlist-cover.square {
+  width: 108px;
+  height: 108px;
+}
+
+.playlist-cover.wide {
+  width: 184px;
+  height: 104px;
+}
+
+.playlist-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.playlist-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.playlist-track-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.playlist-track-row:hover {
+  background: var(--bg-surface);
+}
+
+:root[data-theme="dark"] .playlist-track-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.playlist-track-index {
+  width: 24px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.playlist-track-thumb {
+  width: 48px;
+  height: 34px;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background: var(--bg-surface-alt);
+  flex-shrink: 0;
+}
+
+.playlist-track-thumb.square {
+  width: 38px;
+  height: 38px;
+}
+
+.playlist-track-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.playlist-track-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.playlist-track-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-track-author {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-track-duration {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
